@@ -31,7 +31,7 @@ GitHub Actions 提供手动构建入口，见 [build.yml](../.github/workflows/b
 | --- | --- |
 | `src/native/` | 地形、水系、洞穴、矿石和植被 |
 | `src/recipe/` | 冻结配方的只读版本与能力配置 |
-| `src/native/hydrology/`、`src/native/features/` | 有独立输入输出与缓存所有权的水系、植被及地表处理 |
+| `src/native/hydrology/`、`src/native/features/` | 有独立输入输出与缓存所有权的水系、植被、矿脉和地表处理 |
 | `src/runtime/` | 世界资源、区块请求合并、结构状态与原生钩子边界 |
 | `src/rules/` | 共享结构规则 |
 | `src/persistence/` | 结构数据保存 |

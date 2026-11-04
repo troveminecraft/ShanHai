@@ -1,6 +1,6 @@
 # Terrain kernel and world ownership
 
-The 0.4.1 refactor keeps frozen recipe semantics, including the current 2.225 recipe. The runtime modules below separate ownership and selected algorithms; the remaining native structure planner still uses its existing synchronized host.
+The 0.4.1–0.4.2 refactors keep frozen recipe semantics, including the current 2.225 recipe. The runtime modules below separate ownership and selected algorithms; the remaining native structure planner still uses its existing synchronized host.
 
 `src/kernel/xmake.lua` builds the SDK-free `terrain-kernel` static library. BDS terrain, BDS structures, Windows LL and `native-worldgen-check` link it. `TerrainKernel.h` exposes values and operations; `src/native/Engine.h` and `Field.h` remain internal algorithm implementations. Direct implementation access in regression tests is intentional, to compare the compiled facade against the previous entry point.
 
@@ -20,12 +20,20 @@ Windows `client.cpp`, `Worldgen.cpp` and the structure adapter compile separatel
 | `native/hydrology/CoastalSampler.h` | Owns the coastal node and height memo tables. Ocean sampling reuses the same height table. The caller supplies a read-only height operation. |
 | `native/features/NaturalCherryWriter.h` | Owns a worker-local, bounded cache of immutable tree descriptors. It writes only the caller's chunk, with const surface and reservation inputs. Descriptor hits share vectors instead of copying them. |
 | `native/features/SurfaceFinish.h` | Applies snow/plant layers, support cleanup and glacier cliff skin to the supplied buffer. It does not own a Field, recipe JSON or game object. |
+| `native/features/VanillaOreWriter.h` | Owns no state. Takes height, seed, habitat flags, sampled surfaces and ore fields; writes the caller's chunk. Halo callbacks provide surfaces and the host's final post-carve air policy, without loading chunks. |
+| `native/features/UndergroundPockets.h` | Borrows one aligned chunk and its surfaces. The deterministic anchor and retaining ring remain inside that chunk; mountain pool rules use the supplied flag. |
+| `native/features/SurfaceFlora.h` | Borrows a chunk, surfaces, noise and eligibility predicates. Real azaleas require decorated lush caves; footprint mode retains conservative reservations. |
+| `runtime/NativeStructureRegistryState.h` | Owns one world's feature ownership tracker, borrowed registry bindings and private delegates. Separate release phases retain the native host's stage lock and destruction order. |
 | `runtime/StructureVegetationState.h` | Owns reservation snapshots, completion hints and two independent vegetation workers. Native footprint discovery happens in the host; the callback writes on the original caller thread. |
 | `runtime/StructurePopulationState.h` | Owns one world's ledger, borrowed native-handle queue, recovery coordinates and cursors. The host stage lock protects shared state; tick counters also depend on the single main-thread lifecycle. Durable claims remain in the existing persistence format. |
 | `runtime/NativeStructureHooks.h` | Isolates virtual-slot and SDK thunk operations from SDK-free structure rules. It does not move native execution to a background worker. |
 | `runtime/ChunkRequests.h` | Coalesces only identical in-flight chunk keys within one world. It creates no thread, acquires no calculator and holds no registry lock during generation or waiting for a result. |
 
 `Engine` remains the stage coordinator. Several legacy feature callbacks still access its members; the stage contract is not a claim that every algorithm is fully independent. `Field` is explicitly non-copyable and non-movable because its caches and read-only profile aliases belong to that instance. Mutable snow activation still occurs after river loading at the original constructor position.
+
+The extracted feature writers receive values, borrowed buffers and synchronous callbacks; they retain none of them. No type-erased per-voxel callbacks, native objects or new background workers are introduced. Ore exposure reconstruction for glacier rifts and grottoes still belongs to the Engine adapter. Native structure plans (`villages`, `automaticBlueprints`, `extraPlans`) remain in the synchronized host because their native value types and templates are interdependent.
+
+Registry shutdown first drains structure tasks under the existing lifecycle. Extra plans are cleared before private delegates. Later, borrowed feature bindings are invalidated, only mod-owned native registry entries are removed, and the ownership tracker is cleared last. A removal exception leaves tracking intact, matching the existing retry state. The registry state neither acquires the stage lock nor invents a new scheduling policy; callers retain that responsibility.
 
 The request registry has a 4,096-entry bound. Admission to it precedes the existing calculator lease. Its producer rechecks the decoded cache, reads disk or generates, then publishes the decoded result before completing the shared future. Duplicate callers receive the same result or exception. Capacity waits and same-key waits are separate from generation time. Producers must not recursively request this registry or wait on an indirect request from another thread. Shutdown drains callers before clearing it.
 
@@ -48,4 +56,4 @@ The report hashes the recipe, binary and 12 complete chunks, records 289 surface
 
 `tests/refactor_equivalence.py` accepts a suite of immutable recipes and coordinates. It compares complete encoded chunks and surface fields for first generation, repeated generation, and reverse order in a fresh process. The suite and binary hashes are part of the output; test data and outputs belong outside source control.
 
-Additional focused targets are `generation_profile`, `generation_stages`, `chunk_requests`, `structure_vegetation_state`, `structure_population_state`, `structure_stage`, `kernel_bounds` and `canopy_forests`. They cover compatibility switches, ordering/encoding, same-key deduplication, independent keys, exception propagation, bounded capacity, native callback thread preservation, world isolation and tree geometry. Game rendering, resident AI, native save reload and end-to-end loading require the matching game host.
+Additional focused targets are `generation_profile`, `generation_stages`, `chunk_requests`, `structure_vegetation_state`, `structure_population_state`, `structure_stage`, `kernel_bounds`, `canopy_forests`, `ore_writer`, `small_feature_boundaries` and `structure_registry_state`. They cover compatibility switches, ordering/encoding, same-key deduplication, independent keys, exception propagation, bounded capacity, native callback thread preservation, world isolation, tree geometry, ore replacement/halo boundaries, pool containment, flora footprint semantics and native registry release phases. Game rendering, resident AI, native save reload and end-to-end loading require the matching game host.

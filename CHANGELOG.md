@@ -1,3 +1,11 @@
+## 0.4.2 — Unreleased
+
+Targets Windows **1.26.51.01 / LL 26.51.9**, with terrain recipe **2.225** and existing save formats retained. The retained 26.20 client and BDS packages are unchanged.
+
+Ore placement, small underground pools and surface flora now take explicit inputs and write only their supplied chunk buffer. Ore exposure checks use bounded, lazy halo queries through the existing post-carve policy. These modules do not own a game world or load neighbouring chunks.
+
+Native structure registry bindings and delegates have explicit world ownership, while native planning, locking and release phases stay in the existing host. This is a maintenance refactor; it does not change generated shapes or establish a fix for invisible terrain sections.
+
 ## 0.4.1 — Unreleased
 
 Targets Windows **1.26.51.01 / LL 26.51.9**. Terrain recipe **2.225**, existing frozen recipes, save formats and generated shapes are retained. The retained 26.20 client and BDS packages are unchanged.
