@@ -1,8 +1,10 @@
 # mountains&seas · 山&海
 
-A terrain and structure generation mod for Minecraft Bedrock on Windows. Author: **peakarma**. Version **0.4.0**. [Download](https://github.com/troveminecraft/ShanHai/releases/tag/v0.4.0).
+A terrain and structure generation mod for Minecraft Bedrock on Windows. Author: **peakarma**. Development version **0.4.1**. [Published 0.4.0 downloads](https://github.com/troveminecraft/ShanHai/releases/tag/v0.4.0).
 
 English · [简体中文](README.zh-CN.md)
+
+0.4.1 reorganizes generation modules, shares identical in-flight chunk requests and avoids copying cached giant-cherry geometry. It preserves frozen recipes and generated shapes. See the [changelog](CHANGELOG.md) and [module contracts](docs/KERNEL_BOUNDARY.md).
 
 Sea level is **Y100**, with building space at **Y-64..511**. Mountains, broad inland basins, plateaus, rivers, lakes, waterfalls, volcanoes and super-glaciers share a seed-based terrain recipe. Basins retain internal hills and valleys rather than defining a single ecological biome.
 
@@ -22,7 +24,7 @@ Glaciers, volcanoes, cherry groves, mangroves and inland basins use regional can
 
 | Minecraft for Windows | LeviLamina client | Download package | Kernel revision |
 |---|---|---|---|
-| 1.26.51.01 | 26.51.9 | `mountains-and-seas-0.4.0-Windows-MC1.26.51.01.zip` | 2.225 |
+| 1.26.51.01 | 26.51.9 | `mountains-and-seas-0.4.1-Windows-MC1.26.51.01.zip` (development) | 2.225 |
 | 1.26.20.04 | 26.20.7 | `mountains-and-seas-0.4.0-Windows-MC1.26.20.04.zip` | 2.219 |
 
 These packages contain different kernel revisions. The latest 26.51 changes are not included in the retained 26.20 package. BDS supports **1.26.20.5 / LeviLamina 26.20.7** through its separate packages; this 26.51 revision does not update BDS. Android is archived. Other game/loader builds are unsupported.

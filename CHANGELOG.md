@@ -1,3 +1,13 @@
+## 0.4.1 — Unreleased
+
+Targets Windows **1.26.51.01 / LL 26.51.9**. Terrain recipe **2.225**, existing frozen recipes, save formats and generated shapes are retained. The retained 26.20 client and BDS packages are unchanged.
+
+Terrain generation now has explicit synchronous stage ordering and separate recipe, water-mask, coastal-sampling, tree-writing and snow-finishing modules. Structure vegetation reservations and population recovery have world-owned state, with the original native execution thread and planning lock preserved. Recovery cursors reset between worlds.
+
+Concurrent requests for the same chunk share one in-flight result. Different chunk keys no longer block one another solely because they map to the same lock bucket. Requests remain bounded and use the existing calculator worker pool. Diagnostics separate same-chunk waits, capacity waits and calculation. Giant cherry descriptor cache hits reuse immutable geometry rather than copying every branch and foliage vector.
+
+Partial terrain sections remaining invisible until approached are still a known issue. These changes do not establish a fix for native renderer publication or guarantee end-to-end loading speed.
+
 ## 0.4.0 — 2026-11-04
 
 The latest changes target Windows **1.26.51.01 / LL 26.51.9**, kernel **2.225**. The retained Windows 26.20 package remains kernel 2.219; BDS is unchanged by this revision.

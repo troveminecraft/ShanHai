@@ -1,8 +1,10 @@
 # 山&海 · mountains&seas
 
-Minecraft 基岩版 Windows 地形与结构生成模组。作者：**peakarma**。版本 **0.4.0**。[下载](https://github.com/troveminecraft/ShanHai/releases/tag/v0.4.0)。
+Minecraft 基岩版 Windows 地形与结构生成模组。作者：**peakarma**。开发版本 **0.4.1**。[已发布的 0.4.0 下载](https://github.com/troveminecraft/ShanHai/releases/tag/v0.4.0)。
 
 [English](README.md) · 简体中文
+
+0.4.1 拆分生成模块，合并同一区块的在途请求，减少大樱花缓存几何的重复复制。冻结配方与生成形状保持一致，详见[更新日志](CHANGELOG.md)和[模块边界](docs/KERNEL_BOUNDARY.md)。
 
 海平面为 **Y100**，建造范围为 **Y-64..511**。山脉、盆地、高原、江河、湖泊、瀑布、火山和超级冰川使用同一套种子生成规则。盆地是包含内部丘陵、起伏和河谷的地形，不等同于一个群系。
 
@@ -22,10 +24,10 @@ Minecraft 基岩版 Windows 地形与结构生成模组。作者：**peakarma**�
 
 | Minecraft Windows | LeviLamina 客户端 | 下载包 | 内核修订 |
 |---|---|---|---|
-| 1.26.51.01 | 26.51.9 | `mountains-and-seas-0.4.0-Windows-MC1.26.51.01.zip` | 2.225 |
+| 1.26.51.01 | 26.51.9 | `mountains-and-seas-0.4.1-Windows-MC1.26.51.01.zip`（开发构建） | 2.225 |
 | 1.26.20.04 | 26.20.7 | `mountains-and-seas-0.4.0-Windows-MC1.26.20.04.zip` | 2.219 |
 
-两份 0.4.0 包包含不同内核修订。最新 26.51 改动未包含在留存的 26.20 包中。BDS 单独支持 **1.26.20.5 / LeviLamina 26.20.7**，本次 26.51 修订不更新 BDS。安卓封档，不支持其他游戏或加载器构建。
+两条游戏线包含不同内核修订。最新 26.51 改动未包含在留存的 26.20 包中。BDS 单独支持 **1.26.20.5 / LeviLamina 26.20.7**，本次 26.51 修订不更新 BDS。安卓封档，不支持其他游戏或加载器构建。
 
 保存并完全退出 Minecraft 后，在 LeviLauncher 对应实例导入匹配 ZIP，启用 mountains&seas，创建普通新世界。运行依赖已随包提供。升级时将旧模组目录备份到 `mods` 之外，保留配置及存档，避免启用两份模组。
 

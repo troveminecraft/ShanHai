@@ -1,11 +1,12 @@
-# mountains&seas · 山&海 0.4.0
+# mountains&seas · 山&海 0.4.1
 
-作者：**peakarma**。版本 **0.4.0**。最新的 Windows 26.51 修订使用内核 **2.225**；留存的 Windows 26.20 包使用 **2.219**，两者不包含完全相同的改动。
+作者：**peakarma**。版本 **0.4.1**。本包为 Windows 26.51 维护构建，使用内核 **2.225**。已有世界继续使用原配方；本次调整生成模块与区块请求管理，不改变地形规则。
 
 | Minecraft Windows | LeviLamina 客户端 | 安装包 |
 |---|---|---|
-| 1.26.51.01 | 26.51.9 | `mountains-and-seas-0.4.0-Windows-MC1.26.51.01.zip` |
-| 1.26.20.04 | 26.20.7 | `mountains-and-seas-0.4.0-Windows-MC1.26.20.04.zip` |
+| 1.26.51.01 | 26.51.9 | `mountains-and-seas-0.4.1-Windows-MC1.26.51.01.zip` |
+
+本包不适用于 26.20，也不更新 BDS；26.20 保留独立的 0.4.0 包。
 
 需要 Windows x64 和支持 AVX2 的 CPU。保存并完全退出 Minecraft 后，在 LeviLauncher 对应实例导入匹配 ZIP 并启用 mountains&seas。运行依赖已包含在包内。旧模组文件夹备份到 `mods` 之外，保留配置和已有存档，避免同时启用两份模组。
 

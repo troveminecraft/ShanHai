@@ -1,6 +1,6 @@
 # Terrain kernel and world ownership
 
-The 0.1.19 foundation stage preserves terrain recipe 2.207. It is an incremental change, not a completed replacement of the native structure architecture.
+The 0.4.1 refactor keeps frozen recipe semantics, including the current 2.225 recipe. The runtime modules below separate ownership and selected algorithms; the remaining native structure planner still uses its existing synchronized host.
 
 `src/kernel/xmake.lua` builds the SDK-free `terrain-kernel` static library. BDS terrain, BDS structures, Windows LL and `native-worldgen-check` link it. `TerrainKernel.h` exposes values and operations; `src/native/Engine.h` and `Field.h` remain internal algorithm implementations. Direct implementation access in regression tests is intentional, to compare the compiled facade against the previous entry point.
 
@@ -8,11 +8,30 @@ A `terrain_kernel::Context` owns regional plans, in-flight deduplication and dis
 
 Windows `client.cpp`, `Worldgen.cpp` and the structure adapter compile separately. `WindowsWorldHost.h` defines orchestration calls; the entry point no longer includes implementation `.cpp` files or reaches into adapter globals.
 
-`TerrainSession` owns the terrain worker pool, generators, decoded chunk cache, same-chunk locks, cache writer and latency measurements. World shutdown closes admission, drains admitted mod jobs, flushes accepted derived-cache writes, releases generators and clears cache ownership before native registry references are released. Nested callbacks on an admitted thread may finish. `WorldTasks::Lease` is confined to the thread that acquires it. It is not Bedrock's task scheduler, and this barrier does not claim to cancel all native jobs. Native world-close ordering is controlled by Bedrock; the mod barrier only drains mod-owned jobs.
+`TerrainSession` owns the terrain worker pool, generators, decoded chunk cache, in-flight chunk requests, cache writer and latency measurements. World shutdown closes admission, drains admitted mod jobs, clears the request registry, flushes accepted derived-cache writes, releases generators and clears cache ownership before native registry references are released. Nested callbacks on an admitted thread may finish. `WorldTasks::Lease` is confined to the thread that acquires it. It is not Bedrock's task scheduler, and this barrier does not claim to cancel all native jobs. Native world-close ordering is controlled by Bedrock; the mod barrier only drains mod-owned jobs.
+
+## Internal module contracts
+
+| Module | Ownership and permitted operations |
+|---|---|
+| `recipe/GenerationProfile.h` | Decodes compatibility flags once from the immutable recipe. Exact `== 1` switches, historical thresholds and complete-version exceptions retain their original meanings. It is not serialized or used as a new cache identity. |
+| `native/ChunkGeneration.h` | Owns one chunk's sampled surfaces, block buffer and encoding. The 32 synchronous stages execute in their frozen order. Only column sampling writes the surface snapshot; later passes receive const surfaces. |
+| `native/hydrology/LakeMasks.h` | Owns bounded or infinite-world lake row spans, preserving signed coordinates, closed endpoints and overlap validation. Returned row/span pointers are borrowed until the next mutation. |
+| `native/hydrology/CoastalSampler.h` | Owns the coastal node and height memo tables. Ocean sampling reuses the same height table. The caller supplies a read-only height operation. |
+| `native/features/NaturalCherryWriter.h` | Owns a worker-local, bounded cache of immutable tree descriptors. It writes only the caller's chunk, with const surface and reservation inputs. Descriptor hits share vectors instead of copying them. |
+| `native/features/SurfaceFinish.h` | Applies snow/plant layers, support cleanup and glacier cliff skin to the supplied buffer. It does not own a Field, recipe JSON or game object. |
+| `runtime/StructureVegetationState.h` | Owns reservation snapshots, completion hints and two independent vegetation workers. Native footprint discovery happens in the host; the callback writes on the original caller thread. |
+| `runtime/StructurePopulationState.h` | Owns one world's ledger, borrowed native-handle queue, recovery coordinates and cursors. The host stage lock protects shared state; tick counters also depend on the single main-thread lifecycle. Durable claims remain in the existing persistence format. |
+| `runtime/NativeStructureHooks.h` | Isolates virtual-slot and SDK thunk operations from SDK-free structure rules. It does not move native execution to a background worker. |
+| `runtime/ChunkRequests.h` | Coalesces only identical in-flight chunk keys within one world. It creates no thread, acquires no calculator and holds no registry lock during generation or waiting for a result. |
+
+`Engine` remains the stage coordinator. Several legacy feature callbacks still access its members; the stage contract is not a claim that every algorithm is fully independent. `Field` is explicitly non-copyable and non-movable because its caches and read-only profile aliases belong to that instance. Mutable snow activation still occurs after river loading at the original constructor position.
+
+The request registry has a 4,096-entry bound. Admission to it precedes the existing calculator lease. Its producer rechecks the decoded cache, reads disk or generates, then publishes the decoded result before completing the shared future. Duplicate callers receive the same result or exception. Capacity waits and same-key waits are separate from generation time. Producers must not recursively request this registry or wait on an indirect request from another thread. Shutdown drains callers before clearing it.
 
 Native structure writes remain protected by the existing stage lock. Prefill and decoration are tracked before resources are released. BDS refuses live hot-disable of either runtime. Generation errors that could leave partially written chunks retain the existing stop/pause protection; returning an empty chunk or marking failed decoration complete would corrupt saved generation state. Reducing the scope of these failures requires transactional native-write/rollback evidence and is not completed here.
 
-The remaining work includes smaller internal algorithm modules, further ownership of native structure caches/registries, scoped recovery for proven rollback-safe failures, and measured BDS scheduling/loading optimization. A static library or more translation units alone does not make runtime generation faster.
+The remaining work includes further extraction of legacy feature callbacks and native structure caches/registries, scoped recovery for proven rollback-safe failures, and measured native scheduling/loading optimization. The shared planning Field, village templates and native starts require the existing stage lock. Removing it without replacing those shared mutable dependencies is unsafe. A static library or more translation units alone does not make runtime generation faster.
 
 ## Reproducible checks
 
@@ -26,3 +45,7 @@ python tests/kernel_baseline.py --exe path/to/new.exe --recipe path/to/native-in
 ```
 
 The report hashes the recipe, binary and 12 complete chunks, records 289 surface probes and verifies repeated generation. Timings identify the CLI process scope; they exclude server scheduling, native filling, lighting, networking and rendering. Keep hardware, compiler flags and competing workloads comparable. Do not infer in-game loading speed from these numbers.
+
+`tests/refactor_equivalence.py` accepts a suite of immutable recipes and coordinates. It compares complete encoded chunks and surface fields for first generation, repeated generation, and reverse order in a fresh process. The suite and binary hashes are part of the output; test data and outputs belong outside source control.
+
+Additional focused targets are `generation_profile`, `generation_stages`, `chunk_requests`, `structure_vegetation_state`, `structure_population_state`, `structure_stage`, `kernel_bounds` and `canopy_forests`. They cover compatibility switches, ordering/encoding, same-key deduplication, independent keys, exception propagation, bounded capacity, native callback thread preservation, world isolation and tree geometry. Game rendering, resident AI, native save reload and end-to-end loading require the matching game host.
