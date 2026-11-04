@@ -1,3 +1,13 @@
+## 0.4.3 — Unreleased
+
+Targets Windows **1.26.51.01 / LL 26.51.9**, retaining terrain recipe **2.225**, frozen world recipes and save formats. The retained 26.20 client and BDS packages are unchanged.
+
+Village, scattered and extra structure plans now share a world-owned cache boundary with explicit retirement, temporary planning exchange and release phases. Native execution still uses the existing stage lock and caller thread. Rejected-plan retention and native ownership rules are retained.
+
+Ore-exposure reconstruction has a bounded cache of value descriptors and read-only carve checks. Cave waterfalls use a separate writer that touches only the supplied chunk and queries neighbouring material without loading chunks. Candidate order, heights, floor checks and generated shapes remain unchanged.
+
+These are maintenance changes. Invisible terrain sections and end-to-end loading delays remain separate issues.
+
 ## 0.4.2 — Unreleased
 
 Targets Windows **1.26.51.01 / LL 26.51.9**, with terrain recipe **2.225** and existing save formats retained. The retained 26.20 client and BDS packages are unchanged.
