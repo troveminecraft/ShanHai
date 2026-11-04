@@ -13,6 +13,9 @@
 #include "ChunkGeneration.h"
 #include "features/SurfaceFinish.h"
 #include "features/NaturalCherryWriter.h"
+#include "features/VanillaOreWriter.h"
+#include "features/UndergroundPockets.h"
+#include "features/SurfaceFlora.h"
 #include <chrono>
 #include <unordered_set>
 namespace nativegen {

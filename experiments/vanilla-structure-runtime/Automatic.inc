@@ -282,8 +282,8 @@ class TerrainScatteredFeature final : public RandomScatteredLargeFeature {
         return false;
     }
 };
-worldgen_rules::StructureCacheOwnership<StructureFeature *> ownedNativeFeatures;
-TerrainScatteredFeature *scatteredFeatureRecord = nullptr;
+auto& ownedNativeFeatures = structureSession.nativeRegistry.ownership;
+auto& scatteredFeatureRecord = structureSession.nativeRegistry.scattered;
 TerrainScatteredFeature &registeredFeature(Dimension &dim) {
     auto *registry = &*bedrock_compat::generator(dim)->mStructureFeatureRegistry;
     if (!registry)

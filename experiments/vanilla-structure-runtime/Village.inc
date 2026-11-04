@@ -6,7 +6,7 @@ class TerrainVillageFeature final : public VillageFeature {
   public:
     TerrainVillageFeature(uint seed, BiomeRegistry const &b) : VillageFeature(seed, 32, 8, b) {}
 };
-TerrainVillageFeature *villageFeatureRecord = nullptr;
+auto& villageFeatureRecord = structureSession.nativeRegistry.village;
 TerrainVillageFeature &registeredVillage(Dimension &d) {
     if (villageFeatureRecord)
         return *villageFeatureRecord;

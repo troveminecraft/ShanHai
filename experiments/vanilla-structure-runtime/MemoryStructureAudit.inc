@@ -54,7 +54,7 @@ struct AuditPlanScope {
  J oldInput;std::unique_ptr<terrain_kernel::Field> oldField;
  decltype(automaticBlueprints) oldScattered;decltype(villages) oldVillages;
  decltype(cityLinks) oldCityLinks;decltype(cityNeighbourCache) oldCityNeighbours;
- decltype(extraPlans) oldExtras;decltype(extraDelegates) oldDelegates;
+ decltype(extraPlans) oldExtras;decltype(structureSession.nativeRegistry)::DelegateMap oldDelegates;
  decltype(vegetationPairs) oldVegetation;
  std::vector<std::unique_ptr<StructureStart>> owned;
  std::unique_ptr<TerrainVillageFeature> villageDelegate;
@@ -68,7 +68,7 @@ struct AuditPlanScope {
  }
  ~AuditPlanScope(){
   cityLinks.clear();cityNeighbourCache.clear();cityLinks.swap(oldCityLinks);cityNeighbourCache.swap(oldCityNeighbours);
-  automaticBlueprints.clear();iglooPopulationPlans.clear();villages.clear();extraPlans.clear();extraDelegates.clear();vegetationPairs.clear();owned.clear();
+  automaticBlueprints.clear();iglooPopulationPlans.clear();villages.clear();extraPlans.clear();structureSession.nativeRegistry.clearDelegatesAfterPlans();vegetationPairs.clear();owned.clear();
   automaticBlueprints.swap(oldScattered);villages.swap(oldVillages);extraPlans.swap(oldExtras);extraDelegates.swap(oldDelegates);vegetationPairs.swap(oldVegetation);
   auditVillageSpacing=oldVillageSpacing;auditVillageReach=oldVillageReach;
   input=std::move(oldInput);field=std::move(oldField);auditPlanningStarts=nullptr;auditPlanningSeed.reset();auditVillageDelegate=nullptr;adaptHeightMap=false;planningHeights=nullptr;

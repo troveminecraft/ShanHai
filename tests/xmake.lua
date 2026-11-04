@@ -311,3 +311,17 @@ target("structure_vegetation_state")
     add_deps("terrain-kernel")
     add_files("structure_vegetation_state.cpp")
 target_end()
+
+target("ore_writer")
+    set_kind("binary")
+    add_packages("nlohmann_json")
+    add_files("ore_writer.cpp")
+target_end()
+
+for _,name in ipairs({"small_feature_boundaries", "structure_registry_state"}) do
+    target(name)
+        set_kind("binary")
+        add_packages("nlohmann_json")
+        add_files(name .. ".cpp")
+    target_end()
+end

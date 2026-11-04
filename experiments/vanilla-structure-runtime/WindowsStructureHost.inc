@@ -30,7 +30,7 @@ void clientRelease(Level& level) {
     structurePalette.reset();
     cityNaturalBlockCache.clear();
     extraPlans.clear();
-    extraDelegates.clear();
+    structureSession.nativeRegistry.clearDelegatesAfterPlans();
     clearPrefillWorkers();
     cityNeighbourCache.clear();
     cityLinks.clear();
@@ -43,17 +43,15 @@ void clientRelease(Level& level) {
     structureSession.population.clearAfterDrain();
     villageSpawns.clear();
     villagePopulationPlans.clear();
-    scatteredFeatureRecord = nullptr;
-    villageFeatureRecord = nullptr;
-    extraFeatureRecords.clear();
-    if (auto dim = level.getDimension(0).lock()) {
-        auto *generator = bedrock_compat::generator(*dim);
-        if (generator && generator->mStructureFeatureRegistry) {
-            auto &entries = *generator->mStructureFeatureRegistry->mStructureFeatures;
-            std::erase_if(entries, [](auto const &p) { return ownedNativeFeatures.contains(p.get()); });
+    structureSession.nativeRegistry.releaseRegistrationsAfterDrain([&](auto const& owned) {
+        if (auto dim = level.getDimension(0).lock()) {
+            auto *generator = bedrock_compat::generator(*dim);
+            if (generator && generator->mStructureFeatureRegistry) {
+                auto &entries = *generator->mStructureFeatureRegistry->mStructureFeatures;
+                std::erase_if(entries, [&](auto const &p) { return owned.contains(p.get()); });
+            }
         }
-    }
-    ownedNativeFeatures.clear();
+    });
     fossilTemplatesReady = false;
     frozenFossils.clear();
     fossilJournalRows.clear();

@@ -181,7 +181,7 @@ struct StructureTestTeleport {
 // mutex. Every live cache is restored even if a native planner throws.
 struct StructureTestPlanScope {
  decltype(automaticBlueprints) scattered;decltype(villages) village;
- decltype(extraPlans) extras;decltype(extraDelegates) delegates;
+ decltype(extraPlans) extras;decltype(structureSession.nativeRegistry)::DelegateMap delegates;
  decltype(cityLinks) links;decltype(cityNeighbourCache) neighbours;
  decltype(vegetationPairs) vegetation;std::vector<std::unique_ptr<StructureStart>> owned;
  void swap(){field.swap(structureTest.terrain);automaticBlueprints.swap(scattered);villages.swap(village);extraPlans.swap(extras);extraDelegates.swap(delegates);cityLinks.swap(links);cityNeighbourCache.swap(neighbours);vegetationPairs.swap(vegetation);}

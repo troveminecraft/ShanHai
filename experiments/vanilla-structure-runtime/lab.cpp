@@ -48,6 +48,7 @@
 #include "runtime/NativeStructureHooks.h"
 #include "runtime/StructureVegetationState.h"
 #include "runtime/StructurePopulationState.h"
+#include "runtime/NativeStructureRegistryState.h"
 #include "HookTransaction.h"
 #include "FailureRecord.h"
 #include "ReleaseVersions.h"
@@ -225,6 +226,9 @@ std::atomic_int liveVillageSpacing{32};
 std::atomic_int liveVillageReach{worldgen_rules::VillageReach};
 thread_local std::optional<int> auditVillageReach;
 thread_local std::optional<int> auditVillageSpacing;
+class TerrainScatteredFeature;
+class TerrainVillageFeature;
+class TerrainExtraFeature;
 struct StructureSession {
     terrain_runtime::WorldTasks tasks;
     J input;
@@ -233,6 +237,8 @@ struct StructureSession {
     std::unique_ptr<terrain_kernel::Field> field;
     terrain_runtime::StructureVegetationState vegetation;
     terrain_runtime::StructurePopulationState<StructureStart*, BoundingBox> population;
+    terrain_runtime::NativeStructureRegistryState<StructureFeature, TerrainScatteredFeature,
+                                                  TerrainVillageFeature, TerrainExtraFeature> nativeRegistry;
 };
 StructureSession structureSession;
 auto& input=structureSession.input;
@@ -1911,7 +1917,7 @@ class Mod {
         FragmentChunkFastWrite::unhook();
         std::lock_guard guard(stageMutex);
         extraPlans.clear();
-        extraDelegates.clear();
+        structureSession.nativeRegistry.clearDelegatesAfterPlans();
         clearPrefillWorkers();
         villages.clear();
         automaticBlueprints.clear();
@@ -1922,16 +1928,14 @@ class Mod {
         villageSpawns.clear();
         villagePopulationPlans.clear();
         iglooPopulationPlans.clear();
-        scatteredFeatureRecord = nullptr;
-        villageFeatureRecord = nullptr;
-        extraFeatureRecords.clear();
-        // The registry owns our polymorphic records. Remove them before DLL unload.
-        if (auto level = ll::service::getLevel())
-            if (auto dim = level->getDimension(0).lock()) {
-                auto &entries = *bedrock_compat::generator(*dim)->mStructureFeatureRegistry->mStructureFeatures;
-                std::erase_if(entries, [](auto const &p) { return ownedNativeFeatures.contains(p.get()); });
-            }
-        ownedNativeFeatures.clear();
+        structureSession.nativeRegistry.releaseRegistrationsAfterDrain([](auto const& owned) {
+            // The registry owns our polymorphic records. Remove them before DLL unload.
+            if (auto level = ll::service::getLevel())
+                if (auto dim = level->getDimension(0).lock()) {
+                    auto &entries = *bedrock_compat::generator(*dim)->mStructureFeatureRegistry->mStructureFeatures;
+                    std::erase_if(entries, [&](auto const &p) { return owned.contains(p.get()); });
+                }
+        });
         mansionTemplatesReady = false;
         villageTemplatesReady = false;
         field.reset();

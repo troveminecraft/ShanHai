@@ -1,5 +1,5 @@
 // Native structure compatibility probes. Unverified families stay out of generation.
-std::map<int, std::unique_ptr<StructureFeature>> extraDelegates;
+auto& extraDelegates = structureSession.nativeRegistry.delegates;
 inline constexpr auto const &extraNames = worldgen_rules::ExtraNames;
 #include "ModernStructures.inc"
 #include "StructureProjection.inc"
@@ -579,7 +579,7 @@ class TerrainExtraFeature final : public StructureFeature {
         return false;
     }
 };
-std::map<int, TerrainExtraFeature *> extraFeatureRecords;
+auto& extraFeatureRecords = structureSession.nativeRegistry.extras;
 TerrainExtraFeature &registeredExtra(Dimension &d, int type) {
     if (auto it = extraFeatureRecords.find(type); it != extraFeatureRecords.end())
         return *it->second;
