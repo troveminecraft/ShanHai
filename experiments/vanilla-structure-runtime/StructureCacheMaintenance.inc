@@ -9,19 +9,7 @@ LL_TYPE_INSTANCE_HOOK(OwnedStructureCollection,ll::memory::HookPriority::Normal,
 // remove all adapter references to starts it retired.
 std::atomic_uint64_t structureCollections = 0, structurePlansRetired = 0;
 void retireStructureReferences(std::set<StructureStart *> const &live) {
-    auto prune = [&](auto &plans) {
-        bool pruneRejected = plans.size() > 2048;
-        std::erase_if(plans, [&](auto const &entry) {
-            auto *start = entry.second.start;
-            bool remove = start ? !live.contains(start) : pruneRejected;
-            if (remove)
-                ++structurePlansRetired;
-            return remove;
-        });
-    };
-    prune(villages);
-    prune(automaticBlueprints);
-    prune(extraPlans);
+    structureSession.planning.retire(live, [] { ++structurePlansRetired; });
     std::erase_if(villageSpawns, [&](auto const &entry) { return !live.contains(entry.first); });
     std::erase_if(villagePopulationPlans, [](auto const &key) { return !villages.contains(key); });
     std::erase_if(iglooPopulationPlans, [](auto const &key) { return !automaticBlueprints.contains(key); });

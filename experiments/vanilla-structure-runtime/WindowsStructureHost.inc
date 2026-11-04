@@ -29,14 +29,13 @@ void clientRelease(Level& level) {
     std::lock_guard lock(stageMutex);
     structurePalette.reset();
     cityNaturalBlockCache.clear();
-    extraPlans.clear();
-    structureSession.nativeRegistry.clearDelegatesAfterPlans();
+    structureSession.planning.clearExtrasBeforeDelegates([] {
+        structureSession.nativeRegistry.clearDelegatesAfterPlans();
+    });
     clearPrefillWorkers();
     cityNeighbourCache.clear();
     cityLinks.clear();
-    villages.clear();
-    iglooPopulationPlans.clear();
-    automaticBlueprints.clear();
+    structureSession.planning.clearSurfacePlans([] { iglooPopulationPlans.clear(); });
     vegetationPairs.clear();
     pending.reset();
     pendingIgloo.reset();

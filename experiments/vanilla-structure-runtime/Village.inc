@@ -18,14 +18,6 @@ TerrainVillageFeature &registeredVillage(Dimension &d) {
     entries.push_back(std::move(v));
     return *ptr;
 }
-struct VillagePad {
-    BoundingBox box;
-    int height;
-};
-struct VillageSpawn {
-    BlockPos pos;
-    std::string definition;
-};
 std::unordered_map<StructureStart *, std::vector<VillageSpawn>> villageSpawns;
 bool villageActorChunk(StructureStart *start, BoundingBox const &clip) {
     auto it = villageSpawns.find(start);
@@ -88,34 +80,9 @@ void warmVillageTemplates(Level &level) {
               std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count()}}
                .dump(2);
 }
-struct VillageOasisCell {
-    int floor, water;
-    bool green;
-};
-struct VillagePlan {
-    std::map<worldgen_rules::VillageXZ,int> plannedRoads;
-    std::vector<bool> populationPieces;
-    std::shared_ptr<worldgen_rules::VillageLayoutPlan> sharedLayout;
-    worldgen_rules::VillageBlueprint sharedBlueprint;
-    std::map<std::pair<int, int>, std::pair<int, int>> roadSurfaceFix;
-    std::map<std::pair<int, int>, std::vector<std::pair<BlockPos, Block const *>>> paddingGroundWrites;
-    std::map<std::pair<int, int>, VillageOasisCell> oasis;
-    StructureStart *start = nullptr;
-    J diagnostics;
-    std::vector<VillagePad> pads;
-    std::map<std::pair<int, int>, int> foundations;
-    std::map<std::pair<int, int>, int> fittedGround;
-    std::map<std::array<int, 3>, Block const *> templateBlocks;
-    std::set<StructurePiece const *> blockedFeatures;
-    std::vector<std::pair<BlockPos, std::string>> witnesses;
-    std::vector<VillageSpawn> spawns;
-    std::vector<BlockPos> wallPositions;
-    bool decorReady = false;
-    std::map<std::array<int, 3>, Block const *> decorWrites;
-};
 thread_local VillagePlan const *capturedVillageGround = nullptr;
 void placeVillageDecor(BlockSource &, ChunkPos, VillagePlan &, uint);
-std::map<std::pair<int, int>, VillagePlan> villages;
+auto& villages = structureSession.planning.villages();
 int villageSpacing(){return auditVillageSpacing?*auditVillageSpacing:liveVillageSpacing.load();}
 int villageReach(){return auditVillageReach?*auditVillageReach:liveVillageReach.load();}
 int villageChunkReach(){return (villageReach()+43)/16;}

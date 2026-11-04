@@ -1,12 +1,6 @@
 // Freeze the vanilla template layout before chunk placement. Igloo::postProcess
 // reselects rotation/depth and reads the live heightmap on every call, so it is
 // unsuitable for independent chunk writes. Geometry and transforms stay native.
-struct IglooPart { LegacyStructureTemplate* model; BlockPos pos; BoundingBox bounds; worldgen_rules::IglooTemplateRole role; };
-struct IglooLayout {
- Rotation rotation=Rotation::None; uint seed=0; int ladders=0;
- BoundingBox bounds; std::vector<IglooPart> parts;
- std::shared_ptr<worldgen_rules::FrozenIglooProgram const> program;
-};
 BoundingBox templateBounds(LegacyStructureTemplate const& model,BlockPos pos,Rotation rotation){
  auto s=model.rawSize();BoundingBox b{{INT_MAX,INT_MAX,INT_MAX},{INT_MIN,INT_MIN,INT_MIN}};
  for(int z:{0,s.z-1})for(int y:{0,s.y-1})for(int x:{0,s.x-1}){

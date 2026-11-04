@@ -82,16 +82,6 @@ ChunkPos nativeCandidateForCell(int x, int z, uint seed) {
     }
     return {entry.cx, entry.cz};
 }
-struct AutoBlueprint {
-    Start *start = nullptr;
-    int lo = 0, hi = 0;
-    std::unique_ptr<IglooLayout> igloo;
-    bool templeReady = false;
-    std::map<std::array<int, 3>, std::pair<Block const *, Block const *>> templeWrites;
-    std::map<std::array<int, 3>, std::pair<std::string, int>> templeLoot;
-    std::shared_ptr<worldgen_rules::FrozenCaptureProgram const> temple;
-    std::optional<worldgen_rules::ScatteredFragmentRecipe> fragments;
-};
 bool placeFrozenTemple(BlockSource &, AutoBlueprint &, Random &, BoundingBox const &);
 extern thread_local BlockSource *portalWriteSource;
 extern thread_local BoundingBox const *portalWriteClip;
@@ -215,7 +205,7 @@ bool placeScatteredNative(BlockSource &blocks, AutoBlueprint &plan, Random &rng,
     } reset{oldWriteSource, oldWriteClip, oldReadSource, oldReadClip, oldOwner};
     return local.postProcess(blocks, rng, clip);
 }
-std::map<std::pair<int, int>, AutoBlueprint> automaticBlueprints;
+auto& automaticBlueprints = structureSession.planning.scattered();
 std::vector<std::pair<int, int>> iglooPopulationPlans;
 AutoBlueprint &autoBlueprint(Dimension &, ChunkPos, uint);
 bool storedChunk(Dimension &dim, ChunkPos cp) {

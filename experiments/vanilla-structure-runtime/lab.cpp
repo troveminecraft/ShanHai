@@ -49,6 +49,8 @@
 #include "runtime/StructureVegetationState.h"
 #include "runtime/StructurePopulationState.h"
 #include "runtime/NativeStructureRegistryState.h"
+#include "runtime/StructurePlanState.h"
+#include "NativePlanTypes.h"
 #include "HookTransaction.h"
 #include "FailureRecord.h"
 #include "ReleaseVersions.h"
@@ -184,8 +186,6 @@
 #endif
 
 namespace lab {
-using J = nativegen::J;
-using Start = RandomScatteredLargeFeatureDetails::ScatteredFeatureStart;
 #ifdef KARMA_CLIENT
 std::filesystem::path folder, clientTerrainFolder, clientWorldFolder;
 std::filesystem::path clientVanillaFolder;
@@ -239,6 +239,10 @@ struct StructureSession {
     terrain_runtime::StructurePopulationState<StructureStart*, BoundingBox> population;
     terrain_runtime::NativeStructureRegistryState<StructureFeature, TerrainScatteredFeature,
                                                   TerrainVillageFeature, TerrainExtraFeature> nativeRegistry;
+    using Plans = terrain_runtime::StructurePlanState<VillagePlan, AutoBlueprint, ExtraPlan>;
+    // Fully declared native values. Destroy plans before delegates and Field,
+    // including the fallback C++ lifetime; normal close keeps its explicit phases.
+    Plans planning;
 };
 StructureSession structureSession;
 auto& input=structureSession.input;
@@ -1916,11 +1920,11 @@ class Mod {
         FragmentChunkWrite::unhook();
         FragmentChunkFastWrite::unhook();
         std::lock_guard guard(stageMutex);
-        extraPlans.clear();
-        structureSession.nativeRegistry.clearDelegatesAfterPlans();
+        structureSession.planning.clearExtrasBeforeDelegates([] {
+            structureSession.nativeRegistry.clearDelegatesAfterPlans();
+        });
         clearPrefillWorkers();
-        villages.clear();
-        automaticBlueprints.clear();
+        structureSession.planning.clearSurfacePlans();
         vegetationPairs.clear();
         pending.reset();
         pendingIgloo.reset();

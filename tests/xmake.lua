@@ -325,3 +325,18 @@ for _,name in ipairs({"small_feature_boundaries", "structure_registry_state"}) d
         add_files(name .. ".cpp")
     target_end()
 end
+
+target("cave_waterfalls")
+    set_kind("binary")
+    add_files("cave_waterfalls.cpp")
+target_end()
+
+target("structure_planning")
+    set_kind("binary")
+    add_files("structure_planning.cpp")
+target_end()
+target("ore_exposure")
+    set_kind("binary")
+    add_packages("nlohmann_json")
+    add_files("ore_exposure.cpp")
+target_end()

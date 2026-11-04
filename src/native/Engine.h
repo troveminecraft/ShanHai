@@ -16,6 +16,8 @@
 #include "features/VanillaOreWriter.h"
 #include "features/UndergroundPockets.h"
 #include "features/SurfaceFlora.h"
+#include "features/CaveWaterfalls.h"
+#include "features/OreExposure.h"
 #include <chrono>
 #include <unordered_set>
 namespace nativegen {
@@ -246,17 +248,11 @@ public:
   jungleEcology(x0,z0,raw,surfaces);wetDryEcology(x0,z0,raw,surfaces);specialForests(x0,z0,raw,surfaces);cliffSideTrees(x0,z0,raw,surfaces);forestMushrooms(x0,z0,raw,surfaces);surfaceFlora(x0,z0,raw,surfaces,true);return raw;
  }
  void caveWaterfalls(int x0,int z0,std::vector<uint16_t>&raw){
-  if(!forestDesign)return;auto candidates=field.caveFalls((x0-32768)/16,(z0-32768)/16);
-  auto solid=[](int b){return b==2||(b>=94&&b<=99)||b==48;};
-  for(auto p:candidates){int X=p[0]+32768,Z=p[2]+32768,y=p[1],x=X-x0,z=Z-z0;auto col=raw.data()+(z*16+x)*Height;
-   if(y<-45||y>200||col[y+64]!=0)continue;bool support=false;
-   for(auto [dx,dz]:{std::pair{1,0},{-1,0},{0,1},{0,-1}}){int ax=x+dx,az=z+dz;if(ax>=0&&ax<16&&az>=0&&az<16)support|=solid(raw[(az*16+ax)*Height+y+64]);else{auto s=field.surface(X+dx,Z+dz);support|=solid(field.material(s,X+dx,y,Z+dz));}}
-   if(!support)continue;int bottom=y;while(bottom>-51&&col[bottom-1+64]==0)--bottom;
-   if(y-bottom<8||!solid(col[bottom-1+64]))continue;
-   col[y+64]=8;for(int h=bottom;h<y;++h)col[h+64]=126;
-   // Deposit a shallow splash pool only in a sealed existing rock floor.
-   if(x>1&&x<14&&z>1&&z<14)for(int dz=-1;dz<=1;++dz)for(int dx=-1;dx<=1;++dx){auto c=raw.data()+((z+dz)*16+x+dx)*Height;if(c[bottom+64]==0&&solid(c[bottom-1+64])&&solid(c[bottom-2+64]))c[bottom-1+64]=8;}
-  }
+  if(!forestDesign)return;
+  auto candidates=field.caveFalls((x0-32768)/16,(z0-32768)/16);
+  features::caveWaterfalls(x0,z0,Height,raw,candidates,[&](int x,int y,int z){
+   auto s=field.surface(x,z);return field.material(s,x,y,z);
+  });
  }
  std::vector<uint8_t> chunk(int cx,int cz){if(!(field.unbounded()?terrain_bounds::gameContainsChunk(cx,cz):terrain_bounds::containsChunk(cx,cz)))throw std::out_of_range("Native chunk bounds");surfaceMs=columnMs=featureMs=0;forestMs.fill(0);columnNoise=0;snowPlants.clear();closedRiftColumns.fill({});if(landscapeDetails&&field.streamed()){detailVolcanoes.clear();for(auto const&v:field.inspectLocalVolcanoes(cx*16,cz*16))detailVolcanoes.push_back({v.at("x"),v.at("z"),v.at("crater"),v.at("outer")});}auto clock=[](){return std::chrono::steady_clock::now();};auto chunkBegin=clock();pipeline::ChunkBuffer buffer(cx,cz,Height);pipeline::Sequence sequence;
   using Stage=pipeline::Stage;int x0=buffer.x0,z0=buffer.z0;auto&raw=buffer.blocks;auto const&surfaces=buffer.surfaces();

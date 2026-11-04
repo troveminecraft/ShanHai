@@ -1,7 +1,7 @@
 // Sparse, seeded landform detail. Only eligible chunks visit this pass.
 bool landscapeDetails=false;
 Perlin landscapeNoise{seedHash(terrainSeed,52101)};
-struct DetailSite {int x=0,z=0,y=0,type=0;double radius=0,angle=0;};
+using DetailSite=features::DetailSite;
 Cache<uint64_t,DetailSite> detailSites{512};
 std::vector<std::array<double,4>> detailVolcanoes;
 static bool detailIce(int b){return b==9||b==143||b==144;}

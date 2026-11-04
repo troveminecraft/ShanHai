@@ -1,6 +1,6 @@
 // Analytic column intervals form a narrow opening with inward-slanting walls.
 // No density noise, template placement, adjacent chunk reads or tick scans.
-struct ClosedRiftColumn {bool valid=false;int top=0,floor=0;double distance=0,opening=0,undercut=0;};
+using ClosedRiftColumn=features::ClosedRiftColumn;
 std::array<ClosedRiftColumn,256> closedRiftColumns{};
 Cache<uint64_t,double> closedRiftInteriorNodes{8192};
 Cache<uint64_t,double> closedRiftSafetyNodes{8192};

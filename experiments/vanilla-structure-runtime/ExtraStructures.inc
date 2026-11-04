@@ -477,20 +477,8 @@ void extraProbe(Dimension &d, int type, int x, int z) {
 
 // Enabled: underground blueprints, height-frozen outposts and seabed ruins.
 // Remaining families stay as probes until their projections are adapted.
-struct ExtraPlan {
-    StructureStart *start = nullptr;
-    J diagnostics;
-    VillagePlan terrain;
-    int floor = -32768;
-    std::set<std::array<int, 3>> wallPositions;
-    bool portalReady = false;
-    std::map<std::array<int, 3>, std::pair<Block const *, Block const *>> portalWrites;
-    std::map<std::array<int, 3>, std::pair<std::string, int>> portalChests;
-    std::shared_ptr<worldgen_rules::FrozenRuinProgram const> ruins;
-    std::shared_ptr<worldgen_rules::FrozenCaptureProgram const> portal;
-};
 void placeFrozenPortal(Dimension &, BlockSource &, ChunkPos, ExtraPlan &, ChunkPos, uint);
-std::map<std::tuple<int, int, int>, ExtraPlan> extraPlans;
+auto& extraPlans = structureSession.planning.extras();
 using ExtraSpec = worldgen_rules::ExtraSpec;
 inline constexpr auto const &extraSpecs = worldgen_rules::ExtraSpecs;
 bool extraSurface(int t) {

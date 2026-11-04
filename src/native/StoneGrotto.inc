@@ -1,7 +1,7 @@
 // Sparse, seed-selected special structure geometry. Only affected chunks have
 // runs; this is not an aquifer rule for ordinary coastal caves.
-struct GrottoRun {int column,lo,hi,block;};
-std::unordered_map<uint64_t,std::vector<GrottoRun>> grottoRuns;
+using GrottoRun=features::GrottoRun;
+features::GrottoColumns grottoRuns;
 bool stoneForestFalls=false;
 void loadStoneGrotto(J const&data){
  stoneForestFalls=profile.cave.stoneForestFalls;

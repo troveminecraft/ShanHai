@@ -52,9 +52,9 @@ struct AuditPlanScope {
  std::optional<int> oldVillageSpacing=auditVillageSpacing;
  std::optional<int> oldVillageReach=auditVillageReach;
  J oldInput;std::unique_ptr<terrain_kernel::Field> oldField;
- decltype(automaticBlueprints) oldScattered;decltype(villages) oldVillages;
+ StructureSession::Plans::ScopedExchange plans{structureSession.planning};
  decltype(cityLinks) oldCityLinks;decltype(cityNeighbourCache) oldCityNeighbours;
- decltype(extraPlans) oldExtras;decltype(structureSession.nativeRegistry)::DelegateMap oldDelegates;
+ decltype(structureSession.nativeRegistry)::DelegateMap oldDelegates;
  decltype(vegetationPairs) oldVegetation;
  std::vector<std::unique_ptr<StructureStart>> owned;
  std::unique_ptr<TerrainVillageFeature> villageDelegate;
@@ -63,13 +63,13 @@ struct AuditPlanScope {
   auditVillageSpacing=worldgen_rules::configuredVillageSpacing(data.at("config").value("villageSpacing",32));
   auditVillageReach=data.at("config").value("orderedVillages",0)>=1?worldgen_rules::OrderedVillageReach:worldgen_rules::VillageReach;
   oldInput=std::move(input);input=data;oldField=std::move(field);field=std::move(next);
-  oldCityLinks.swap(cityLinks);oldCityNeighbours.swap(cityNeighbourCache);oldScattered.swap(automaticBlueprints);oldVillages.swap(villages);oldExtras.swap(extraPlans);oldDelegates.swap(extraDelegates);oldVegetation.swap(vegetationPairs);
+  oldCityLinks.swap(cityLinks);oldCityNeighbours.swap(cityNeighbourCache);plans.exchange();oldDelegates.swap(extraDelegates);oldVegetation.swap(vegetationPairs);
   auditPlanningSeed=seed;auditPlanningStarts=&owned;auditVillageDelegate=villageDelegate.get();
  }
  ~AuditPlanScope(){
   cityLinks.clear();cityNeighbourCache.clear();cityLinks.swap(oldCityLinks);cityNeighbourCache.swap(oldCityNeighbours);
-  automaticBlueprints.clear();iglooPopulationPlans.clear();villages.clear();extraPlans.clear();structureSession.nativeRegistry.clearDelegatesAfterPlans();vegetationPairs.clear();owned.clear();
-  automaticBlueprints.swap(oldScattered);villages.swap(oldVillages);extraPlans.swap(oldExtras);extraDelegates.swap(oldDelegates);vegetationPairs.swap(oldVegetation);
+  structureSession.planning.clearAuditPlans([] { iglooPopulationPlans.clear(); }, [] { structureSession.nativeRegistry.clearDelegatesAfterPlans(); });vegetationPairs.clear();owned.clear();
+  plans.restore();extraDelegates.swap(oldDelegates);vegetationPairs.swap(oldVegetation);
   auditVillageSpacing=oldVillageSpacing;auditVillageReach=oldVillageReach;
   input=std::move(oldInput);field=std::move(oldField);auditPlanningStarts=nullptr;auditPlanningSeed.reset();auditVillageDelegate=nullptr;adaptHeightMap=false;planningHeights=nullptr;
  }
