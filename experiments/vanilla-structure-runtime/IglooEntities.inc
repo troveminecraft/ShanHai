@@ -1,10 +1,9 @@
 // Main-thread, once-only igloo population using vanilla entity definitions. A durable claim precedes the
 // spawn calls: an interrupted claim is retained for explicit diagnosis, never replayed.
 ll::event::ListenerPtr entityTickListener;
-extern J entityLedger;
 void persistEntityLedger();
 void tickStructureEntities(Level &level) {
-    static unsigned ticks = 0;
+    auto& ticks = structureSession.population.entityTicks;
     if (++ticks % worldgen_rules::StructureEntityTickInterval || !automaticStructures ||
         structureStageFailed || !entityLedgerReady || bedrock_compat::levelName(level.getLevelData()) != activeWorld)
         return;
@@ -17,7 +16,7 @@ void tickStructureEntities(Level &level) {
     // Saved chunks can skip decoration completely. Check two cached village
     // plans per second; require an actual native door/bed before scheduling their
     // finite template marker chunks. A locate blueprint alone cannot spawn mobs.
-    static size_t cursor = 0;
+    auto& cursor = structureSession.population.villageCursor;
     for (int check = 0; check < worldgen_rules::VillageReloadChecksPerTick && !villagePopulationPlans.empty();
          ++check) {
         cursor %= villagePopulationPlans.size();
@@ -199,7 +198,6 @@ void tickStructureEntities(Level &level) {
     }
     persistEntityLedger();
 }
-J entityLedger = J::object();
 std::filesystem::path entityLedgerPath() {
     return worldFolder() / "karma-native-entities.json";
 }
@@ -226,8 +224,7 @@ void initializeEntityLedger() {
         }
     }
     auto loaded = entity_store::load(f, worldIdentity(), ledgerSeed);
-    entityLedger = std::move(loaded.data);
-    entityLedgerReady = loaded.enabled;
+    structureSession.population.installLedger(std::move(loaded.data), loaded.enabled);
     J status = {{"world", activeWorld},
                 {"path", entity_store::label(f)},
                 {"entitySpawnsEnabled", loaded.enabled},
@@ -258,7 +255,7 @@ J iglooActors(Dimension &d, BoundingBox const &b) {
     return rows;
 }
 void tickIglooEntities(Level &level) {
-    static unsigned ticks = 0;
+    auto& ticks = structureSession.population.iglooTicks;
     if (++ticks % worldgen_rules::StructureEntityTickInterval || !automaticStructures ||
         structureStageFailed || !entityLedgerReady || bedrock_compat::levelName(level.getLevelData()) != activeWorld)
         return;
@@ -270,7 +267,7 @@ void tickIglooEntities(Level &level) {
         return;
     if (worldgen_rules::sharedStructurePlan(
             input.at("config").value("sharedRules", J::object()).value("revision", std::string{}))) {
-        static size_t cursor = 0;
+        auto& cursor = structureSession.population.iglooCursor;
         for (int check = 0;
              check < worldgen_rules::VillageReloadChecksPerTick && !iglooPopulationPlans.empty(); ++check) {
             cursor %= iglooPopulationPlans.size();

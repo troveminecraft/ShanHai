@@ -14,8 +14,7 @@ void clientPrepare(std::filesystem::path const& root, std::string const& name, s
 }
 void clientActivate() {
     stageCalls = 0; stageErrors = 0; structureStageFailed = false;
-    prefillJobs=0; prefillComputeNanos=0; prefillLogRows=0; storageLogRows=0;
-    regionalWarmJobs=0;regionalWarmLatency.reset();
+    structureVegetation.metrics.reset(); prefillLogRows=0; storageLogRows=0;
     savedStructureSkips=0; structurePlansRetired=0; structureCollections=0;
     stageMutex.waitLatency.reset();stageMutex.holdLatency.reset();
     stageMutex.clearSlowSites();
@@ -32,9 +31,7 @@ void clientRelease(Level& level) {
     cityNaturalBlockCache.clear();
     extraPlans.clear();
     extraDelegates.clear();
-    prefilteredChunks.clear();
     clearPrefillWorkers();
-    clearPopulationRecovery();
     cityNeighbourCache.clear();
     cityLinks.clear();
     villages.clear();
@@ -43,8 +40,7 @@ void clientRelease(Level& level) {
     vegetationPairs.clear();
     pending.reset();
     pendingIgloo.reset();
-    nativeEntityJobs.clear();
-    queuedEntityKeys.clear();
+    structureSession.population.clearAfterDrain();
     villageSpawns.clear();
     villagePopulationPlans.clear();
     scatteredFeatureRecord = nullptr;
@@ -71,8 +67,6 @@ void clientRelease(Level& level) {
     recentSmallOrder.clear();
     mansionTemplatesReady = false;
     villageTemplatesReady = false;
-    entityLedgerReady = false;
-    entityLedger = J::object();
     field.reset();
     kernelContext.reset();
     atlasCatalog.terrain.reset();

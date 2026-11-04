@@ -297,3 +297,17 @@ target("lake_connections")
     add_packages("nlohmann_json")
     add_files("lake_connections.cpp")
 target_end()
+
+-- Refactoring boundaries are exercised independently of the game host.
+for _,name in ipairs({"generation_profile", "generation_stages", "structure_population_state", "chunk_requests"}) do
+    target(name)
+        set_kind("binary")
+        add_packages("nlohmann_json")
+        add_files(name .. ".cpp")
+    target_end()
+end
+target("structure_vegetation_state")
+    set_kind("binary")
+    add_deps("terrain-kernel")
+    add_files("structure_vegetation_state.cpp")
+target_end()

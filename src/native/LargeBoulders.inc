@@ -18,7 +18,7 @@ LargeBoulder largeBoulder(int gx,int gz){return largeBoulders.get(key2(gx,gz),[&
  if(high-low>4)return LargeBoulder{};a.ground=low;return a;
 });}
 void largeBoulderFeatures(int x0,int z0,std::vector<uint16_t>&raw,std::array<Surface,256>const&surfaces){
- if(C.value("groundFeatureRevision",0)<1)return;
+ if(!profile.surface.groundFeatures)return;
  for(int gz=int(std::floor((z0-12)/64.));gz<=int(std::floor((z0+27)/64.));++gz)
  for(int gx=int(std::floor((x0-12)/64.));gx<=int(std::floor((x0+27)/64.));++gx){
   auto a=largeBoulder(gx,gz);if(!a.height)continue;

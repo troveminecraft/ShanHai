@@ -33,8 +33,8 @@ void retireStructureReferences(std::set<StructureStart *> const &live) {
     if (frozenFossils.size() > 64)
         frozenFossils.clear();
 }
-unsigned structureCollectionTicks = 0;
-size_t structureCollectionCursor = 0;
+auto& structureCollectionTicks = structureSession.population.recovery.collectionTicks;
+auto& structureCollectionCursor = structureSession.population.recovery.collectionCursor;
 void collectStructureCaches(Level &level) {
     if (++structureCollectionTicks % 20 || !automaticStructures || structureStageFailed ||
         bedrock_compat::levelName(level.getLevelData()) != activeWorld)
@@ -129,17 +129,12 @@ void collectStructureCaches(Level &level) {
     }
 }
 
-std::deque<std::tuple<bool, int, int>> populationRecovery;
-std::set<std::tuple<bool, int, int>> populationRecoveryQueued;
-unsigned populationRecoveryTicks = 0;
-std::string deferredRecoveryCursor;
+auto& populationRecovery = structureSession.population.recovery.pending;
+auto& populationRecoveryQueued = structureSession.population.recovery.queued;
+auto& populationRecoveryTicks = structureSession.population.recovery.ticks;
+auto& deferredRecoveryCursor = structureSession.population.recovery.deferredCursor;
 void clearPopulationRecovery() {
-    populationRecovery.clear();
-    populationRecoveryQueued.clear();
-    populationRecoveryTicks = 0;
-    structureCollectionTicks = 0;
-    structureCollectionCursor = 0;
-    deferredRecoveryCursor.clear();
+    structureSession.population.recovery.clear();
 }
 void recoverLoadedStructurePlans(Level &level) {
     try {
@@ -214,9 +209,7 @@ void recoverLoadedStructurePlans(Level &level) {
                 if (village ? villages.contains({anchor.x, anchor.z})
                             : automaticBlueprints.contains({anchor.x, anchor.z}))
                     return;
-                auto key = std::tuple{village, anchor.x, anchor.z};
-                if (populationRecoveryQueued.insert(key).second)
-                    populationRecovery.push_back(key);
+                structureSession.population.recovery.enqueue(village, anchor.x, anchor.z);
             };
             for (int z = villageCell(cz - villageChunkReach()); z <= villageCell(cz + villageChunkReach()); ++z)
                 for (int x = villageCell(cx - villageChunkReach()); x <= villageCell(cx + villageChunkReach()); ++x) {
@@ -233,9 +226,7 @@ void recoverLoadedStructurePlans(Level &level) {
         // Actors still require loaded owner chunks and native template witnesses.
         if (populationRecovery.empty())
             return;
-        auto key = populationRecovery.front();
-        populationRecovery.pop_front();
-        populationRecoveryQueued.erase(key);
+        auto key = *structureSession.population.recovery.pop();
         auto [village, x, z] = key;
         bool nearbyLoaded = false;
         int reach = village ? villageChunkReach() : 3;

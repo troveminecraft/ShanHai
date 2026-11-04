@@ -8,13 +8,14 @@
 #include "WorldTasks.h"
 #include "ChunkPipelineTrace.h"
 #include "MeshSectionTrace.h"
+#include "runtime/ChunkRequests.h"
 #include <future>
 
 namespace terrain_runtime {
 // Host-owned resources for one world. Native registry pointers stay in the host
 // adapter and may only be cleared after tasks.closeAndWait().
 template<unsigned Workers, size_t MemoryChunks> struct TerrainSession {
-    static constexpr size_t CacheShards = 16, ChunkGateCount = 4096;
+    static constexpr size_t CacheShards = 16, RequestLimit = 4096;
     WorldTasks tasks;
     std::atomic<void const*> levelIdentity=nullptr;
     nlohmann::json nativeData;
@@ -24,13 +25,13 @@ template<unsigned Workers, size_t MemoryChunks> struct TerrainSession {
     WorkerPool<Workers> calculatorPool;
     unsigned activeWorkers=Workers;
     terrain_cache::ChunkCache<Chunk, MemoryChunks, CacheShards, terrain_cache::MixedShard, uint64_t> memoryCache;
-    std::array<std::mutex, ChunkGateCount> chunkGates;
+    ChunkRequests<Chunk, RequestLimit> chunkRequests;
     terrain_cache::CacheWriter cacheWriter;
     std::atomic_uint64_t cacheMemoryHits=0,cacheDiskHits=0,cacheComputed=0,cacheInvalid=0;
     std::atomic_uint64_t queueMicros=0,computeMicros=0,fillMicros=0,maxComputeMicros=0,maxFillMicros=0;
     std::atomic_uint64_t calculationMs=0;
     std::atomic_uint busyCalculators=0,waitingCalculators=0;
-    Latency queueLatency,computeLatency,fillLatency,cacheReadLatency,requestLatency,gateLatency,readyLatency,tickGapLatency;
+    Latency queueLatency,computeLatency,fillLatency,cacheReadLatency,requestLatency,gateLatency,capacityLatency,readyLatency,tickGapLatency;
     std::array<Latency,14> stageLatency;
     ChunkPipelineTrace pipelineTrace;
     MeshSectionTrace meshSections;
@@ -69,6 +70,7 @@ template<unsigned Workers, size_t MemoryChunks> struct TerrainSession {
     }
     void close() {
         tasks.closeAndWait();
+        chunkRequests.clearAfterDrain();
         cacheWriter.stop(); // Flush already accepted derived-cache writes.
         for (auto& runtime : runtimes) runtime.stop();
         memoryCache.clear();

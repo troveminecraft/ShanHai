@@ -1,7 +1,7 @@
 // Regional selection, never a per-column lottery. Only small pillars are used;
 // an accepted patch has a continuous border and no legacy west/east split.
 bool rareStoneForests=C.at("stoneForest").value("distribution",std::string{})=="rare-small-regions-v1";
-bool largeStoneForestEnabled()const{return C.at("stoneForest").value("largeEnabled",true)&&!rareStoneForests;}
+bool largeStoneForestEnabled()const{return profile.terrain.largeStoneForest&&!rareStoneForests;}
 struct SmallStoneRegion {bool valid=false;double x=0,z=0,floor=0;int gx=0,gz=0;};
 Cache<uint64_t,SmallStoneRegion> smallStoneRegions{256};
 SmallStoneRegion smallStoneRegion(int gx,int gz){return smallStoneRegions.get(key2(gx,gz),[&]{

@@ -132,7 +132,6 @@ constexpr size_t MemoryChunks=256;
 constexpr size_t MemoryChunks=1024;
 #endif
 using Session=terrain_runtime::TerrainSession<Workers,MemoryChunks>;
-constexpr size_t ChunkGateCount=Session::ChunkGateCount;
 std::shared_ptr<Session> worldSession=std::make_shared<Session>();
 // Root callbacks pin the published owner. The host replaces worldSession only
 // after its admission barrier drains; admitted calls then use that stable owner.
@@ -317,8 +316,16 @@ std::shared_ptr<Chunk const> getChunk(int x,int z){
  if(!validChunk(x,z))throw std::runtime_error("Chunk outside generation bounds");
  uint64_t key=generationMode.cacheKey(x,z);
  if(auto hit=memoryGet(key)){++worldSession->cacheMemoryHits;return hit;}
- auto gateStart=Clock::now();std::unique_lock gate(worldSession->chunkGates[terrain_cache::MixedShard{}(key)%worldSession->chunkGates.size()],std::defer_lock);
- {terrain_runtime::LoadingSpan waiting(terrain_runtime::loadingRecorder,"terrain.chunk_gate",x,z);gate.lock();}worldSession->gateLatency.observe(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-gateStart).count());
+ struct RequestWait {
+  terrain_runtime::LoadingSpan trace;
+  terrain_runtime::Timer timer;
+  RequestWait(terrain_runtime::ChunkRequestWait kind,int x,int z,Session& session)
+   :trace(terrain_runtime::loadingRecorder,kind==terrain_runtime::ChunkRequestWait::Join?"terrain.same_chunk_wait":"terrain.request_capacity_wait",x,z),
+    timer(kind==terrain_runtime::ChunkRequestWait::Join?session.gateLatency:session.capacityLatency){}
+ };
+ return worldSession->chunkRequests.compute(key,[&]() -> std::shared_ptr<Chunk const> {
+ // Publish the decoded value before waking peers. A new owner arriving after
+ // retirement must recheck the cache before reading disk or taking a worker.
  if(auto hit=memoryGet(key)){++worldSession->cacheMemoryHits;return hit;}
  auto file=worldSession->cachePath/(std::to_string(key)+".bin");
  {
@@ -332,6 +339,7 @@ std::shared_ptr<Chunk const> getChunk(int x,int z){
  auto value=std::make_shared<Chunk const>(decodeChunk(bytes));memoryPut(key,value);++worldSession->cacheComputed;
  worldSession->calculationMs+=std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-began).count();
  worldSession->cacheWriter.submit(file,std::move(bytes));return value;
+ },[&](terrain_runtime::ChunkRequestWait kind){return RequestWait(kind,x,z,*worldSession);});
 }
 [[noreturn]] void calculatorFailure(std::exception const& e,std::string_view phase="initialization",std::optional<std::array<int,2>> chunk={}){
  // Only the first failing worker may write and stop. A second worker must
@@ -563,6 +571,10 @@ Json workReport(){
  r["clientMeshBuild"]["scope"]="active client Overworld RenderChunkBuilder; separate ClientLevel; excludes GPU upload and visibility";
  r["clientMeshBuild"]["sections"]=worldSession->meshSections.snapshot();
  if(worldSession->kernelContext)r["regionalPlans"]=worldSession->kernelContext->statistics();
+ auto requests=worldSession->chunkRequests.snapshot();
+ r["chunkRequests"]={{"owners",requests.owners},{"joins",requests.joins},{"capacityWaits",requests.capacityWaits},
+  {"active",requests.active},{"peak",requests.peak},{"callers",requests.callers},{"limit",Session::RequestLimit},
+  {"sameChunkWait",latencyJson(worldSession->gateLatency)},{"capacityWait",latencyJson(worldSession->capacityLatency)}};
  return r;
 }
 void writeReport(){

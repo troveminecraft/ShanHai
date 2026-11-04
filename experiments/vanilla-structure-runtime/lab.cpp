@@ -45,6 +45,9 @@
 #include "rules/FrozenGround.h"
 #include "rules/StructureLifecycle.h"
 #include "rules/StructureStage.h"
+#include "runtime/NativeStructureHooks.h"
+#include "runtime/StructureVegetationState.h"
+#include "runtime/StructurePopulationState.h"
 #include "HookTransaction.h"
 #include "FailureRecord.h"
 #include "ReleaseVersions.h"
@@ -228,6 +231,8 @@ struct StructureSession {
     std::vector<std::string> biomeNames;
     terrain_kernel::ContextPtr kernelContext;
     std::unique_ptr<terrain_kernel::Field> field;
+    terrain_runtime::StructureVegetationState vegetation;
+    terrain_runtime::StructurePopulationState<StructureStart*, BoundingBox> population;
 };
 StructureSession structureSession;
 auto& input=structureSession.input;
@@ -1907,16 +1912,13 @@ class Mod {
         std::lock_guard guard(stageMutex);
         extraPlans.clear();
         extraDelegates.clear();
-        prefilteredChunks.clear();
         clearPrefillWorkers();
-        clearPopulationRecovery();
         villages.clear();
         automaticBlueprints.clear();
         vegetationPairs.clear();
         pending.reset();
         pendingIgloo.reset();
-        nativeEntityJobs.clear();
-        queuedEntityKeys.clear();
+        structureSession.population.clearAfterDrain();
         villageSpawns.clear();
         villagePopulationPlans.clear();
         iglooPopulationPlans.clear();

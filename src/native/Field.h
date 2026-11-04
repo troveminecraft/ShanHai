@@ -13,8 +13,11 @@
 #include "RegionalPlans.h"
 #include "WaterfallLandform.h"
 #include "TerrainParameters.h"
+#include "hydrology/LakeMasks.h"
+#include "hydrology/CoastalSampler.h"
 #include "CliffTransition.h"
 #include "../ForestCapabilities.h"
+#include "../recipe/GenerationProfile.h"
 #include "ForestPalette.h"
 namespace nativegen {
 inline double num(J const&j,char const*k){return j.at(k).get<double>();}
@@ -38,29 +41,33 @@ class Field {
  // Only owners whose conservative influence bounds touch a sample are needed.
  bool localPlanningCulling=false;
  bool queryHintsOnly=false;
- J const&data;J const&C;uint32_t terrainSeed;TerrainParameters const parameters{C};Density graph,caves;
- forest_capabilities::Profile const forestProfile=forest_capabilities::recipe(data);
- bool const basinMangroves=forest_capabilities::enabled(forestProfile)&&C.value("forestEcologyRevision",0)>=2;
- bool const canopyForests=forest_capabilities::enabled(forestProfile)&&C.value("forestEcologyRevision",0)>=3;
- bool const naturalForests=canopyForests&&C.value("naturalForestRevision",0)>=1;
- bool const broadBasins=C.value("basinRevision",0)>=3;
- bool const branchingCherries=canopyForests&&C.value("cherryRevision",0)>=2;
- bool const weatheredMountains=C.value("mountainErosion",0)>=1;
- bool const cliffTreesEnabled=C.value("cliffTrees",0)>=1;
- int seaLevelValue=C.value("seaLevel",31);
- int generatedMaxYExclusive=C.value("generatedMaxYExclusive",320);
- int mountainPeakY=C.value("mountainPeakY",0);
- bool elevatedLandscape=C.value("landscapeRevision",0)>=2;
- bool elevationVariants=C.value("elevationRevision",0)>=1;
- bool landformRefresh=C.value("elevationRevision",0)>=2;
- bool continuousCoast=C.value("coastalContinuity",0)>=1;
- bool containedWaterways=C.value("waterContainment",0)>=1;
- bool voxelRiverConnections=C.value("waterContainment",0)>=2;
- bool connectedLakeBeds=C.value("lakeJunctionRevision",0)>=1;
- bool headwardWaterways=C.value("waterfallRevision",0)>=1;
+ J const&data;J const&C;uint32_t terrainSeed;
+ terrain_recipe::GenerationProfile const profile{data};
+ TerrainParameters const parameters{C};Density graph,caves;
+ // Existing field-pass names are read-only views of the one decoded recipe.
+ // The aliases preserve the internal pass/test boundary without mutable copies.
+ forest_capabilities::Profile const& forestProfile=profile.forest.capability;
+ bool const& basinMangroves=profile.forest.basinMangroves;
+ bool const& canopyForests=profile.forest.canopy;
+ bool const& naturalForests=profile.forest.natural;
+ bool const& broadBasins=profile.terrain.broadBasins;
+ bool const branchingCherries=profile.forest.reservesCherryCore();
+ bool const& weatheredMountains=profile.terrain.weatheredMountains;
+ bool const& cliffTreesEnabled=profile.terrain.cliffTrees;
+ int const& seaLevelValue=profile.terrain.seaLevel;
+ int const& generatedMaxYExclusive=profile.terrain.generatedMaxYExclusive;
+ int const& mountainPeakY=profile.terrain.mountainPeakY;
+ bool const& elevatedLandscape=profile.terrain.elevatedLandscape;
+ bool const& elevationVariants=profile.terrain.elevationVariants;
+ bool const& landformRefresh=profile.terrain.landformRefresh;
+ bool const& continuousCoast=profile.terrain.continuousCoast;
+ bool const& containedWaterways=profile.terrain.containedWaterways;
+ bool const& voxelRiverConnections=profile.terrain.voxelRiverConnections;
+ bool const& connectedLakeBeds=profile.terrain.connectedLakeBeds;
+ bool const& headwardWaterways=profile.terrain.headwardWaterways;
  double landscapeAltitude(double height)const{return elevationVariants?height-60.:elevatedLandscape?height-24.:height;}
- bool raisedSnowline=C.value("mountainSnowline",0)>=1;
- bool raisedEcology=C.value("mountainEcology",0)>=1;
+ bool const& raisedSnowline=profile.terrain.raisedSnowline;
+ bool const& raisedEcology=profile.terrain.raisedEcology;
  std::array<double,576> ecologyAltitudes{};
  std::function<double(double,double,double)> offset,erosion,ridge,temp,humidity,cave;
  Perlin low,high,secondary,warpX,warpZ,stoneNoise,giantNoise,matNoise,rockNoise,treeNoise,biomeNoise;
@@ -193,10 +200,14 @@ class Field {
  double temperatureNoise=temp(x,0,z);s.T=(1-s.stone)*clamp(.62+temperatureNoise*.45-std::max(0.,s.raw-85)*.003,0,1)+s.stone*.67;s.H=(1-s.stone)*clamp(.52+humidity(x,0,z)*.45,.05,.95)+s.stone*.72;s.water=s.closedBasin?s.basinWater:s.height<seaLevelValue?seaLevelValue:-32768;s.kind=!s.closedBasin&&s.height<seaLevelValue?(s.ridge<.1?1:3):0;if(s.basinWater>s.height){s.lake=1;}waterSurface(s,wx,wz);s.preRiverHeight=s.height;if(drainage){riverRelief(s,wx,wz);junctionBed(s,wx,wz);}finalTerrainClimate(s,wx,wz,temperatureNoise,er);desertClimate(s,wx,wz);return s;
  }
 public:
+ Field(Field const&)=delete;
+ Field& operator=(Field const&)=delete;
+ Field(Field&&)=delete;
+ Field& operator=(Field&&)=delete;
  // Only an isolated command-search Field may enable this before sampling.
  // It produces candidates; every reported result is rechecked by a full Field.
  void enableQueryHints(){queryHintsOnly=true;}
- bool highMountainUndergroundEnabled()const{return generatedMaxYExclusive==512&&C.at("cave").value("highMountainUnderground",0)==1;}
+ bool highMountainUndergroundEnabled()const{return profile.cave.highMountainUnderground;}
  bool mountainEcologyActive(Surface const&s)const{
   return raisedEcology&&raisedSnowline&&regionalEnabled&&mountainPeakY>240&&s.height>96&&s.stone==0&&s.volcanic==0;
  }
@@ -238,7 +249,7 @@ public:
    // can suppress all vegetation in an otherwise warm low basin. Reject that
    // site instead of exposing a treeless "mangrove" or a tiny surviving strip.
    // This runs after basinSite has finished: ice surveys may sample basins.
-   double collar=clamp(C.value("glacierHaloBlocks",1024.),256.,1024.);
+   double collar=profile.surface.glacierHaloBlocks;
    auto clear=[&](IceRegion const&r){return !r.valid||std::hypot(b.x-r.x,b.z-r.z)>
        1.08*std::max(r.rx,r.rz)+collar+std::max(b.rx,b.rz);};
    if(streamingRegions){
@@ -292,7 +303,7 @@ for(int gx=terrain_bounds::MinBlock/4608-1;gx<=terrain_bounds::MaxBlock/4608+1;+
  }
  J inspectFiniteCaves(int lo=terrain_bounds::MinBlock,int hi=terrain_bounds::MaxBlock){return finiteCaves.inventory(lo,hi,[&](int x,int z){return regionalHeight(x+32768,z+32768,vcont(x+32768,z+32768));});}
  J inspectCavernGroups(int lo=terrain_bounds::MinBlock,int hi=terrain_bounds::MaxBlock,bool geometry=false){return cavernGroups.inventory(lo,hi,[&](int x,int z){return cavernHeight(x,z);},geometry);}
- J bakeCavernPlan(){CavernGroups planner(terrainSeed,terrainRevision(data)>=176||C.at("cave").value("irregularMegaHalls",false),terrainRevision(data)>=186,terrainRevision(data)>=189,terrainRevision(data)>=193);std::map<std::pair<int,int>,int> samples;
+ J bakeCavernPlan(){CavernGroups planner(terrainSeed,profile.cave.irregularMegaHalls,profile.historical.caveDesign,profile.historical.cavernLavaBand,profile.historical.cavernChasms);std::map<std::pair<int,int>,int> samples;
   planner.inventory(terrain_bounds::MinBlock,terrain_bounds::MaxBlock,[&](int x,int z){int h=base(x+32768,z+32768).height;samples[{x,z}]=h;return double(h);});
   J rows=J::array();for(auto const&[p,h]:samples)rows.push_back({p.first,p.second,h});return {{"algorithm","cavern-height-controls-v1"},{"seed",terrainSeed},{"min",terrain_bounds::MinBlock},{"max",terrain_bounds::MaxBlock},{"samples",rows}};
  }
@@ -313,14 +324,14 @@ for(int gx=terrain_bounds::MinBlock/4608-1;gx<=terrain_bounds::MaxBlock/4608+1;+
  loadCaves();
  offset=graph.ref("etn:overworld/continents/c2");erosion=graph.ref("etn:overworld/erosion/e");ridge=graph.ref("etn:overworld/ridge/1");temp=graph.ref("minecraft:overworld/temperature");humidity=graph.ref("minecraft:overworld/vegetation");
  loadRegionalTerrain();loadDeserts();loadLakes();loadVolcano();loadOcean();loadRivers();
- snowUpdateEnabled=C.contains("snowUpdate")&&C.at("snowUpdate").value("enabled",false);
+ snowUpdateEnabled=profile.surface.snowUpdate;
  loadIceAtlas();
 
  for(auto const&a:d.at("pillars")){size_t i=pillars.size();pillars.push_back({a.at("x"),a.at("z"),a.at("radius"),a.at("phase"),a.at("outer"),a.at("height")});pillarBins[key2(int(std::floor(pillars.back().x/128)),int(std::floor(pillars.back().z/128)))].push_back(i);}
  buildJunctionBeds();loadScarps();loadFluvialLandforms();loadAridLandforms();
  }
  double vcont(double x,double z){return-64+(224+192*offset((x-32768)*4/3.,0,(z-32768)*4/3.)+64)*.75;}
- Surface base(int x,int z){ensureStreamingRegions(x,z);return baseCache.get(key2(x,z),[&]{auto s=compute(x,z);if(C.at("cave").value("raisedCaveHeight",0)==1)s.scarpCaveCeiling=generatedMaxYExclusive-1;return s;});}
+ Surface base(int x,int z){ensureStreamingRegions(x,z);return baseCache.get(key2(x,z),[&]{auto s=compute(x,z);if(profile.cave.raisedHeight)s.scarpCaveCeiling=generatedMaxYExclusive-1;return s;});}
  double giantWeight(int x,int z,Surface const&s)const{if(s.lake==1||s.river>0)return 0;auto const&q=C.at("giantForest");double dx=x-32768-num(q,"centerX"),dz=z-32768-num(q,"centerZ"),d=std::hypot(dx,dz)+24*giantNoise.at(dx/96,dz/96);if(d>=num(q,"outerRadius")||s.stone>.01)return 0;return std::pow(1-s.barren,3)*(1-smooth(num(q,"innerRadius"),num(q,"outerRadius"),d))*smooth(35,47,s.height)*(1-smooth(240,270,s.height));}
  // Cache only coarse climate samples, never a pre-generated terrain map.
  double surfaceTemperature(Surface const&s,int x,int z){

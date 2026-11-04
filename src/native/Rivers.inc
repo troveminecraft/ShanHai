@@ -33,26 +33,26 @@ void waterfallErosion(Surface&s,int wx,int wz){
    s.height=std::min(s.height,int(std::floor(s.water-2-section.poolDepth)));
  }
 }
-bool fittedRiverBanks=false,cutBanksEnabled=false,submergedCutBanks=false,naturalBendBanks=false,soilCutBanks=false,coherentBankProfiles=false;
-bool alluvialBanks=false,matchedRiverBanks=false,localRiverBeds=false;
-bool progressiveRiverBeds=false,naturalBankSlope=false,gradedJunctionBeds=false,deepMainstemBeds=false;
+bool const& fittedRiverBanks=profile.river.fittedBanks;
+bool const& cutBanksEnabled=profile.river.cutBanks;
+bool const& submergedCutBanks=profile.river.submergedCutBanks;
+bool const& naturalBendBanks=profile.river.naturalBendBanks;
+bool const& soilCutBanks=profile.river.soilCutBanks;
+bool const& coherentBankProfiles=profile.river.coherentBankProfiles;
+bool const& alluvialBanks=profile.river.alluvialBanks;
+bool const& matchedRiverBanks=profile.river.matchedBanks;
+bool const& localRiverBeds=profile.river.localBeds;
+bool const& progressiveRiverBeds=profile.river.progressiveBeds;
+bool const& naturalBankSlope=profile.river.naturalBankSlope;
+bool const& gradedJunctionBeds=profile.river.gradedJunctionBeds;
+bool const& deepMainstemBeds=profile.river.deepMainstemBeds;
 Cache<uint64_t,Surface> waterGroundCache{8192};
 Surface waterGround(int x,int z){return waterGroundCache.get(key2(x,z),[&]{return compute(x,z,false);});}
 void loadRivers(){
  if(!data.contains("rivers"))return;
- fittedRiverBanks=data.at("rivers").contains("mainstems");
- int bankVersion=data.at("rivers").value("cutBanks",0);
- cutBanksEnabled=bankVersion>=1;submergedCutBanks=bankVersion>=2;naturalBendBanks=bankVersion>=3;soilCutBanks=bankVersion>=4;
- coherentBankProfiles=bankVersion>=5;
- alluvialBanks=bankVersion>=6;matchedRiverBanks=bankVersion>=7;
- localRiverBeds=bankVersion>=8;
- progressiveRiverBeds=bankVersion>=9;
- deepMainstemBeds=bankVersion>=10;
  std::map<std::array<double,4>,double> bends;
  if(data.at("rivers").contains("mainstems"))for(auto const&m:data.at("rivers").at("mainstems"))for(auto const&r:m.at("reaches"))
   bends[{r.at("a").at(0),r.at("a").at(1),r.at("b").at(0),r.at("b").at(1)}]=r.at("bend");
- naturalBankSlope=data.at("rivers").value("naturalBankSlope",0)>=1;
- gradedJunctionBeds=data.at("rivers").value("sectionProfiles",0)>=1;
  if(data.at("rivers").contains("forestGuards"))for(auto const&g:data.at("rivers").at("forestGuards")){
   RiverTreeGuard t{g.at(1),g.at(2),double(g.at(3))+.65};size_t id=riverTrees.size();riverTrees.push_back(t);
   for(int z=int(std::floor((t.z-t.r-6)/64));z<=int(std::floor((t.z+t.r+6)/64));z++)for(int x=int(std::floor((t.x-t.r-6)/64));x<=int(std::floor((t.x+t.r+6)/64));x++)riverTreeBins[key2(x,z)].push_back(id);
@@ -72,7 +72,7 @@ void loadRivers(){
  for(auto const&r:data.at("rivers").at("routes"))if(r.at("receiver")=="lake")lakeEnds.emplace(double(r.at("join").at(0)),double(r.at("join").at(1)));
  for(auto const&r:data.at("rivers").at("segments")){
   RiverSegment s{r.at(0),r.at(1),r.at(2),r.at(3),r.at(4),r.at(5),r.at(6),r.at(7)};
-  s.waterfall=C.value("uplandWaterways",0)>=1&&r.size()>11&&r.at(11).get<double>()>0;
+  s.waterfall=profile.surface.uplandWaterways&&r.size()>11&&r.at(11).get<double>()>0;
   if(progressiveRiverBeds&&data.at("rivers").contains("headwaterRuns")){
    auto const&runs=data.at("rivers").at("headwaterRuns");
    if(runs.size()!=data.at("rivers").at("segments").size())throw std::runtime_error("Invalid headwater runs");

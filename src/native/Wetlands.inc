@@ -17,10 +17,8 @@ double wetlandWaterNode(int gx,int gz){return wetlandWaterNodes.get(key2(gx,gz),
  }
  // Row spans include the dry retaining collar as well as the lake water.
  // Only nearby rows are queried, once per four-block cached node.
- for(int dz=-16;dz<=16;++dz){int row=int(z)+dz-terrain_bounds::MinBlock;
-  std::vector<LakeSpan> const* spansPtr=nullptr;
-  if(unboundedRegions){auto found=streamingLakeRows.find(int(z)+dz);if(found==streamingLakeRows.end())continue;spansPtr=&found->second;}
-  else{if(row<0||row>=int(lakeRows.size()))continue;spansPtr=&lakeRows[row];}
+ for(int dz=-16;dz<=16;++dz){
+  auto spansPtr=lakeMasks.row(int(z)+dz,unboundedRegions);if(!spansPtr)continue;
   auto const&spans=*spansPtr;
   auto it=std::lower_bound(spans.begin(),spans.end(),x-16,[](LakeSpan const&s,double v){return s.x1<v;});
   for(;it!=spans.end()&&it->x0<=x+16;++it){
@@ -39,7 +37,7 @@ bool wetlandGround(Surface const&s,int x,int z){
  return landscapeAltitude(s.height)>=34&&landscapeAltitude(s.height)<=82&&s.water<s.height&&!s.lake&&!s.river&&s.stone==0&&s.volcanic==0&&s.barren<.01&&s.coast<.05&&s.cliffLow==-32768&&giantWeight(x,z,s)<.01;
 }
 WetlandPatch wetlandPatch(int gx,int gz){return wetlandSites.get(key2(gx,gz),[&]{
- WetlandPatch a;if(!C.value("wetlandsEnabled",true))return a;
+ WetlandPatch a;if(!profile.terrain.wetlands)return a;
  auto r=[&](int salt){return hash01(gx,gz,terrainSeed^salt);};
  int x=gx*512+256+int((r(15303)-.5)*80),z=gz*512+256+int((r(15304)-.5)*80);
  auto center=base(x,z);

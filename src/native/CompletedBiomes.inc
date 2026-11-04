@@ -1,5 +1,5 @@
 // Opt-in immutable recipe: old worlds keep their original surfaces/palette.
-bool completedBiomes=C.value("completedBiomes",0)==1;
+bool const& completedBiomes=profile.terrain.completedBiomes;
 Perlin islandNoise{seedHash(terrainSeed,72001)},mesaNoise{seedHash(terrainSeed,72003)};
 struct MushroomIsland {bool valid=false;int x=0,z=0,r=0;};
 Cache<uint64_t,MushroomIsland> islandSites{512};

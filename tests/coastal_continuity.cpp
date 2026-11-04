@@ -10,17 +10,19 @@ struct CoastalContinuityTest {
         for(int sea:{40,64,100}){
             data["config"]["seaLevel"]=sea;data["config"]["coastalContinuity"]=1;
             Field field(data);field.waterEnabled=true;
-            // Inject one constant coastal cell so only the altitude envelope
-            // is measured; no unrelated biome/noise changes can hide a jump.
-            for(int z=0;z<2;++z)for(int x=0;x<2;++x)field.coastalNodes.get(key2(x,z),[]{return 1.;});
+            // A steep coastal cell saturates all four nodes. Exercise the public
+            // sampler with a controlled height source, without mutating its cache.
+            hydrology::CoastalSampler coast;
+            auto height=[&](double x,double z){return double(x<0||z<0?sea-8:sea+200);};
+            auto weight=[&](double h){return coast.weight(8,8,h,true,sea,field.elevationVariants,true,height);};
             double last=1;
             for(int i=0;i<=4400;++i){
-                double h=sea+21+i*.01,w=field.coastWeight(8,8,h);
+                double h=sea+21+i*.01,w=weight(h);
                 assert(w>=0&&w<=last+1e-12&&last-w<.0004);last=w;
             }
-            assert(last==0&&field.coastWeight(8,8,sea+65.01)==0);
+            assert(last==0&&weight(sea+65.01)==0);
             double cutoff=field.elevationVariants?141:105;
-            assert(std::abs(field.coastWeight(8,8,cutoff-.001)-field.coastWeight(8,8,cutoff+.001))<.001);
+            assert(std::abs(weight(cutoff-.001)-weight(cutoff+.001))<.001);
         }
     }
 };

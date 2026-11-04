@@ -1,56 +1,22 @@
 // Snapshot native footprints under the registry lock. Pure vegetation work
 // uses two independent Fields and only touches the caller-owned block buffer.
 // Neither the shared planning Field nor native StructureStart escapes the lock.
-worldgen_rules::StructureReservationCache reservationCache;
-std::mutex prefilteredMutex;
-std::atomic_uint64_t prefillSnapshotHits=0,prefillSnapshotMisses=0,decorationSnapshotSkips=0;
-worldgen_rules::BoundedHints<std::pair<int, int>, 4096> prefilteredChunks;
+auto& structureVegetation = structureSession.vegetation;
+auto& reservationCache = structureVegetation.reservationCache();
+auto& prefillSnapshotHits = structureVegetation.metrics.snapshotHits;
+auto& prefillSnapshotMisses = structureVegetation.metrics.snapshotMisses;
+auto& decorationSnapshotSkips = structureVegetation.metrics.decorationSkips;
+auto& prefillJobs = structureVegetation.metrics.jobs;
+auto& prefillComputeNanos = structureVegetation.metrics.computeNanos;
+auto& regionalWarmJobs = structureVegetation.metrics.regionalWarmJobs;
+auto& regionalWarmLatency = structureVegetation.metrics.regionalWarmLatency;
 unsigned prefillLogRows = 0;
-using ReservationAreas = std::vector<std::array<int, 4>>;
-struct PrefillWorker {
-    std::mutex mutex;
-    std::unique_ptr<terrain_kernel::Field> field;
-    std::unique_ptr<terrain_kernel::Generator> normal, reserved;
-    ReservationAreas areas;
-    void clear() {
-        reserved.reset();
-        normal.reset();
-        field.reset();
-        areas.clear();
-    }
-    void prepare(ReservationAreas const &next) {
-        if (!field) {
-            field = std::make_unique<terrain_kernel::Field>(input, kernelContext);
-        }
-        if (!normal) {
-            normal = std::make_unique<terrain_kernel::Generator>(input, ReservationAreas{}, true, field.get());
-        }
-        if (!reserved || areas != next) {
-            reserved = std::make_unique<terrain_kernel::Generator>(input, next, true, field.get(),normal.get());
-            areas = next;
-        }
-    }
-};
-std::array<PrefillWorker, 2> prefillWorkers;
-std::atomic_uint64_t prefillJobs = 0, prefillComputeNanos = 0;
-std::atomic_uint64_t regionalWarmJobs=0;
-terrain_runtime::Latency regionalWarmLatency;
-// This Field belongs to one worker. Only immutable regional plans are shared
-// with the registry's planning Field; native starts/pointers remain locked.
-void warmStructureRegions(std::vector<ChunkPos> const& points){
-    auto& worker=prefillWorkers[regionalWarmJobs.fetch_add(1)%prefillWorkers.size()];
-    terrain_runtime::Timer timer(regionalWarmLatency);
-    std::lock_guard lock(worker.mutex);
-    if(!worker.field)worker.field=std::make_unique<terrain_kernel::Field>(input,kernelContext);
-    for(auto cp:points)for(int dz:{-192,0,192})for(int dx:{-192,0,192})
-        worker.field->prepareRegions(cp.x*16+32768+dx,cp.z*16+32768+dz);
+using ReservationAreas = terrain_runtime::StructureVegetationState::Areas;
+void warmStructureRegions(std::vector<ChunkPos> const& points) {
+    structureVegetation.warmRegions(input, kernelContext, points);
 }
 void clearPrefillWorkers() {
-    reservationCache.clear();prefillSnapshotHits=0;prefillSnapshotMisses=0;decorationSnapshotSkips=0;
-    for (auto &worker : prefillWorkers) {
-        std::lock_guard lock(worker.mutex);
-        worker.clear();
-    }
+    structureVegetation.clearAfterDrain();
 }
 ReservationAreas pieceReservations(StructureStart const &start) {
     ReservationAreas areas;
@@ -95,21 +61,10 @@ unsigned filterVegetationVolume(BlockVolume const &volume, ChunkPos cp, Vegetati
 }
 unsigned filterVegetationVolume(BlockVolume const &volume, ChunkPos cp,
                                 std::vector<ReservationAreas> const &groups) {
-    auto &worker = prefillWorkers[prefillJobs.fetch_add(1) % prefillWorkers.size()];
-    std::lock_guard lock(worker.mutex);
-    auto began = std::chrono::steady_clock::now();
-    worker.prepare(groups.front());
-    auto before = worker.normal->vegetationChunk(cp.x, cp.z);
-    unsigned count = 0;
-    for (auto const &areas : groups) {
-        worker.prepare(areas);
-        auto after = worker.reserved->vegetationChunk(cp.x, cp.z);
-        count += applyVegetationDifference(volume, before, after);
-    }
-    prefillComputeNanos +=
-        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - began)
-            .count();
-    return count;
+    return structureVegetation.filterChunk(input, kernelContext, cp.x, cp.z, groups,
+        [&](auto const& before, auto const& after) {
+            return applyVegetationDifference(volume, before, after);
+        });
 }
 LL_TYPE_INSTANCE_HOOK(StructurePrefill, ll::memory::HookPriority::Normal, LevelChunk,
                       &LevelChunk::setBlockVolume, void, BlockVolume const &volume, uint yOffset) {
@@ -206,10 +161,10 @@ LL_TYPE_INSTANCE_HOOK(StructurePrefill, ll::memory::HookPriority::Normal, LevelC
         if (!groups.empty()) {
             auto began = std::chrono::steady_clock::now();
             auto cleared = filterVegetationVolume(volume, cp, groups);
-            std::lock_guard guard(prefilteredMutex);
-            if (structureStageFailed)
-                throw std::runtime_error("Structure generation paused during prefill");
-            prefilteredChunks.insert({cp.x, cp.z});
+            structureVegetation.markFiltered(cp.x, cp.z, [] {
+                if (structureStageFailed)
+                    throw std::runtime_error("Structure generation paused during prefill");
+            }, [&] {
             if (prefillLogRows++ < 2048)
                 terrain_runtime::DeferredDiagnosticLine(folder / "structure-prefill.jsonl")
                     << J{{"chunk", {cp.x, cp.z}},
@@ -220,6 +175,7 @@ LL_TYPE_INSTANCE_HOOK(StructurePrefill, ll::memory::HookPriority::Normal, LevelC
                               .count()}}
                            .dump()
                     << '\n';
+            });
         }
     } catch (std::exception const &e) {
         ++stageErrors;

@@ -1,11 +1,13 @@
 // Ice skin follows the existing terrain and drainage, never a flat plateau.
+// Construction gate: snow sampling becomes available only after water loading.
+// Its desired setting belongs to profile.surface.snowUpdate; keep this timing.
 bool snowUpdateEnabled=false;
-bool uplandGlaciers=C.value("glacierAltitudeRevision",0)>=1;
-bool gradualIceEcotone=terrainRevision(data)>=193;
-bool blendedIceEdges=terrainRevision(data)>=177;
-bool glacierWetlands=terrainRevision(data)>=168;
-bool glacierEcology=glacierWetlands||data.value("version",std::string{})=="karma-terrain-2.167.0-native-agent-a";
-bool continuousIceEdges=glacierEcology||data.value("version",std::string{})=="karma-terrain-2.166.0-native-agent-a";
+bool const& uplandGlaciers=profile.surface.uplandGlaciers;
+bool const& gradualIceEcotone=profile.historical.gradualIceEcotone;
+bool const& blendedIceEdges=profile.historical.blendedIceEdges;
+bool const& glacierWetlands=profile.historical.glacierWetlands;
+bool const& glacierEcology=profile.historical.fieldGlacierEcology;
+bool const& continuousIceEdges=profile.historical.continuousIceEdges;
 Perlin glacierNoise{seedHash(terrainSeed,51001)};
 struct IceRegion {bool valid=false;double x=0,z=0,rx=0,rz=0;int gx=0,gz=0;};
 bool iceAtlasReady=false;
@@ -71,7 +73,7 @@ void glacierSkin(Surface&s,int wx,int wz){
  s.superGlacier=super*lowland;
  // A cold/snowy parent biome is not an independent glacier. Keep the old
  // noise-driven ice patches only for saved recipes that explicitly used them.
- s.glacier=C.value("glacierBodyRevision",0)>=1?s.superGlacier:std::max(super,cold*patch)*lowland;
+ s.glacier=profile.surface.glacierBody?s.superGlacier:std::max(super,cold*patch)*lowland;
  if(glacierEcology&&s.glacier>0&&!s.kind&&!s.river&&!s.lake&&s.wetland<=.01&&s.water<s.height&&s.cliffLow==-32768){
   // One climate field controls the retreating forest, exposed mineral ground,
   // and ice body. Do this before ecology, not by burying existing vegetation.

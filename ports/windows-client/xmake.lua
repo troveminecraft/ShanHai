@@ -11,6 +11,12 @@ includes("../../src/kernel")
 add_repositories("levimc-repo https://github.com/LiteLDev/xmake-repo.git")
 add_requires("levilamina " .. (get_config("game_line") == "26.20" and "26.20.7" or "26.51.9"),
     {configs = {target_type = "client"}})
+if get_config("game_line") ~= "26.20" then
+    -- Match the 26.51.9 SDK/runtime used by this game target. The package
+    -- repository later changed this transitive header dependency to 2.0.0.
+    -- Pin the verified container layout instead of mixing it with the SDK.
+    add_requireconfs("levilamina.parallel-hashmap", {override = true, version = "v1.3.12"})
+end
 add_requires("levibuildscript")
 set_runtimes("MD")
 set_languages("c++20")

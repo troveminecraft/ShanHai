@@ -2,7 +2,7 @@
 // Only 2-D coarse nodes are cached; no extra per-voxel density layers.
 struct RegionalNode {double lowland,undulation,selector=0;};
 bool regionalEnabled=false;
-bool regionalPlateaus=C.value("regionalPlateaus",0)==1&&generatedMaxYExclusive==512&&mountainPeakY==480;
+bool const& regionalPlateaus=profile.terrain.regionalPlateaus;
 bool monotoneRegional=false;
 double regionalPitch=64,regionalWavelength=1800,regionalLow=-.28,regionalHigh=.22;
 double regionalRetention=.22,regionalStrength=1.;

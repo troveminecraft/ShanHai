@@ -4,7 +4,7 @@ struct GrottoRun {int column,lo,hi,block;};
 std::unordered_map<uint64_t,std::vector<GrottoRun>> grottoRuns;
 bool stoneForestFalls=false;
 void loadStoneGrotto(J const&data){
- stoneForestFalls=C.at("cave").value("stoneForestFalls",0)==1;
+ stoneForestFalls=profile.cave.stoneForestFalls;
  if(!data.contains("stoneForestGrotto"))return;
  auto const&p=data.at("stoneForestGrotto");
  if(p.at("seed")!=terrainSeed||p.at("algorithm")!="stone-forest-falls-v1")throw std::runtime_error("Stone grotto seed mismatch");

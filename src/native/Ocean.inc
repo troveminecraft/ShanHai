@@ -1,6 +1,6 @@
 bool oceanEnabled=false;
 bool coastalBeds=false;
-bool erodedSeaShores=terrainRevision(data)>=181;
+bool const& erodedSeaShores=profile.historical.erodedSeaShores;
 Cache<uint64_t,double> seaShoreNodes{4096};
 KARMA_NOINLINE double seaShoreNode(int gx,int gz){return seaShoreNodes.get(key2(gx,gz),[&]{
  int nearestSquared=25;
@@ -10,7 +10,7 @@ KARMA_NOINLINE double seaShoreNode(int gx,int gz){return seaShoreNodes.get(key2(
   if(std::max(std::abs(dx),std::abs(dz))!=ring)continue;
   int distanceSquared=dx*dx+dz*dz;if(distanceSquared>=nearestSquared)continue;
   int X=gx+dx,Z=gz+dz;
-  double h=coastalHeights.get(key2(X,Z),[&]{return uncliff(X*16.,Z*16.);});
+  double h=coastalSampler.heightNode(X,Z,[&](double x,double z){return uncliff(x,z);});
   if(h>=seaLevelValue||h<seaLevelValue-16)continue;
   auto a=base(X*16,Z*16);
   if(a.water==seaLevelValue&&a.height<seaLevelValue&&a.height>=seaLevelValue-16&&!a.lake&&!a.river&&a.riverBankWater==-32768&&a.stone==0&&a.volcanic==0){nearestSquared=distanceSquared;if(!nearestSquared)return 1.;}
@@ -52,7 +52,7 @@ KARMA_NOINLINE void shallowSeaShore(Surface&s,int x,int z){
  }
  if(open){s.seaCutLow=seaLevelValue-1;s.seaCutHigh=seaLevelValue+1;s.treeD=0;}
 }
-bool gradedSeaBeds=terrainRevision(data)>=180;
+bool const& gradedSeaBeds=profile.historical.gradedSeaBeds;
 struct SeaSediment {int material;};
 uint64_t seaSedimentKey=0;
 bool seaSedimentValid=false;

@@ -1,11 +1,11 @@
 // Seed-driven, non-overlapping volcanic regions. No configured center coordinates.
 struct VolcanoCone {double x,z,radius,crater,height,depth,vent;};
 struct VolcanoRegion {bool valid=false,mountain=false;VolcanoCone cone{};double inner=0,outer=0,base=0,lavaTop=-32768;int sizeClass=0;std::array<float,16> terrain{};magma::Layers layers{};};
-bool gentleVolcano=C.value("volcanoRevision",0)>=5;
-bool irregularMagma=C.value("volcanoRevision",0)>=4;
-bool continuousMagma=C.value("volcanoRevision",0)==3;
-bool volcanicGeology=irregularMagma||continuousMagma||C.value("volcanoRevision",0)==2;
-bool integratedVolcano=terrainRevision(data)>=182;
+bool const& gentleVolcano=profile.terrain.gentleVolcano;
+bool const& irregularMagma=profile.terrain.irregularMagma;
+bool const& continuousMagma=profile.terrain.continuousMagma;
+bool const& volcanicGeology=profile.terrain.volcanicGeology;
+bool const& integratedVolcano=profile.historical.integratedVolcano;
 bool volcanoEnabled=false;double volcanoGrid=4096,volcanoChance=.7,volcanoMin=425,volcanoMax=505;
 uint32_t volcanicSeed=terrainSeed;
 Perlin volcanicNoise{seedHash(terrainSeed,1201)};

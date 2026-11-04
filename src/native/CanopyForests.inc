@@ -104,24 +104,10 @@ bool canopyTrunkNear(int x,int z,double radius){
  for(auto const&a:localCanopyTrees(x,z,0))if(std::hypot(a.x-x,a.z-z)<a.radius*1.5+radius)return true;
  return false;
 }
-bool canopyReplaceable(int b)const{
- using namespace forest_palette;
- return b==0||leaves(b)||b==146||b==147||b==148||(b>=36&&b<=41)||(b>=62&&b<=64)||b==67||b==68
-  ||(b>=71&&b<=74)||b==PaleCarpet||b==Eyeblossom||b==HangingMoss||b==HangingMossTip;
-}
+bool canopyReplaceable(int b)const{return features::canopyReplaceable(b);}
 void canopyLimb(int x0,int z0,std::vector<uint16_t>&raw,std::array<Surface,256>const&surfaces,
  double ax,double ay,double az,double bx,double by,double bz,double radius0,double radius1,int block){
- double vx=bx-ax,vy=by-ay,vz=bz-az,length2=vx*vx+vy*vy+vz*vz,radius=std::max(radius0,radius1);
- int xlo=std::max(x0,int(std::floor(std::min(ax,bx)-radius))),xhi=std::min(x0+15,int(std::ceil(std::max(ax,bx)+radius)));
- int zlo=std::max(z0,int(std::floor(std::min(az,bz)-radius))),zhi=std::min(z0+15,int(std::ceil(std::max(az,bz)+radius)));
- for(int z=zlo;z<=zhi;++z)for(int x=xlo;x<=xhi;++x){if(nativeReserved(x,z))continue;int i=(z-z0)*16+x-x0;
-  int lo=std::max({surfaces[i].height+1,surfaces[i].water+1,surfaces[i].lava+1,int(std::floor(std::min(ay,by)-radius))});
-  int hi=std::min(Height-65,int(std::ceil(std::max(ay,by)+radius)));auto col=raw.data()+i*Height;
-  for(int y=lo;y<=hi;++y){double t=clamp(((x-ax)*vx+(y-ay)*vy+(z-az)*vz)/std::max(1.,length2),0.,1.);
-   double dx=x-ax-t*vx,dy=y-ay-t*vy,dz=z-az-t*vz,r=radius0+(radius1-radius0)*t;
-   if(dx*dx+dy*dy+dz*dz<=r*r&&canopyReplaceable(col[y+64]))col[y+64]=uint16_t(block);
-  }
- }
+ features::canopyLimb(x0,z0,Height,nativeReservations,raw,surfaces,ax,ay,az,bx,by,bz,radius0,radius1,block);
 }
 void joinedCanopyForest(int x0,int z0,std::vector<uint16_t>&raw,std::array<Surface,256>const&surfaces){
  if(!field.canopyForestsEnabled())return;using namespace forest_palette;
@@ -192,14 +178,16 @@ void joinedCanopyForest(int x0,int z0,std::vector<uint16_t>&raw,std::array<Surfa
  }
 }
 #include "BranchingCherry.inc"
-#include "NaturalCherry.inc"
+features::NaturalCherryWriter naturalCherryWriter{terrainSeed,profile.forest.raisedCherryCenter()};
+void naturalCherryTree(int x0,int z0,std::vector<uint16_t>&raw,std::array<Surface,256>const&surfaces,
+ int ax,int az,int ground,int trunk,double phase){naturalCherryWriter.draw(x0,z0,Height,nativeReservations,raw,surfaces,ax,az,ground,trunk,phase);}
 void centralCherryTree(int x0,int z0,std::vector<uint16_t>&raw,std::array<Surface,256>const&surfaces){
  if(!field.canopyForestsEnabled())return;using namespace forest_palette;
  auto a=field.centralCherrySite(x0+8,z0+8);if(!a.valid||nativeReserved(a.x,a.z))return;
  if(nativeReservations.intersects(a.x,a.z,int(std::ceil(a.trunkRadius*1.8))))return;
- if(C.value("cherryRevision",0)>=2){
+ if(profile.forest.branchingCherry()){
   if(x0>a.x+80||x0+15<a.x-80||z0>a.z+80||z0+15<a.z-80)return;
-  if(C.value("cherryRevision",0)>=3){naturalCherryTree(x0,z0,raw,surfaces,a.x,a.z,a.ground,a.trunkRadius,a.phase);return;}
+  if(profile.forest.naturalCherry()){naturalCherryTree(x0,z0,raw,surfaces,a.x,a.z,a.ground,a.trunkRadius,a.phase);return;}
   branchingCherryTree(x0,z0,raw,surfaces,a.x,a.z,a.ground,a.trunkRadius,a.phase);return;
  }
  double crown=50.+a.trunkRadius*1.3;

@@ -1,7 +1,7 @@
 // Opt-in province recipe. Old worlds keep the 0.1.5 surface selector unchanged.
-bool regionalBadlands=C.value("badlandsRegions",0)>=1;
-bool raisedBadlands=C.value("badlandsRegions",0)>=2;
-bool coherentBadlands=C.value("badlandsRegions",0)>=3;
+bool const& regionalBadlands=profile.terrain.regionalBadlands;
+bool const& raisedBadlands=profile.terrain.raisedBadlands;
+bool const& coherentBadlands=profile.terrain.coherentBadlands;
 std::unique_ptr<J> provinceSamplingData;
 std::unique_ptr<Field> provinceSamplingField;
 Surface provinceSample(int x,int z){

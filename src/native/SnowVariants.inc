@@ -14,7 +14,7 @@ void applySnowVariant(Surface&s,int wx,int wz){
  double halo=0,vegetation=1;
  // Distance is measured outside the glacier ellipse. The saved recipe keeps
  // the former 1,024-block collar; new worlds retreat completely within 512.
- double collar=clamp(C.value("glacierHaloBlocks",1024.),256.,1024.);
+ double collar=profile.surface.glacierHaloBlocks;
  for(auto const&r:iceAtlas){
   double angle=std::atan2(z-r.z,x-r.x);
   double radius=1/std::hypot(std::cos(angle)/r.rx,std::sin(angle)/r.rz);
@@ -23,7 +23,7 @@ void applySnowVariant(Surface&s,int wx,int wz){
   vegetation=std::min(vegetation,smooth(-256,collar,distance));
  }
  // Vegetation thins continuously through the collar into the glacier body.
- if(C.value("glacierEcologyRevision",0)>=1)s.glacierVegetation=vegetation;
+ if(profile.surface.glacierEcology)s.glacierVegetation=vegetation;
  s.glacierSnow=halo;s.snowCover=std::max({regionalCold,altitudeCold,halo});
  // Exposed hot ground cannot retain snow; cold volcanic outskirts can.
  s.snowCover*=1-smooth(.05,.35,s.volcanoHeat);

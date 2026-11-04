@@ -1,11 +1,13 @@
 // Cave policy and groundwater boundary are kept together. Surface hydrology
 // calls caveWaterColumn once; block selection and cave geometry stay separate.
- bool continuousCaves=false,boundedAquifers=false;
- bool connectedCaves=false;
- bool finiteCaveSystems=false;
- bool groupedCaverns=false,deepCaveLava=false;
- bool caveDesign=terrainRevision(data)>=186;
- CavernGroups cavernGroups{terrainSeed,terrainRevision(data)>=176||C.at("cave").value("irregularMegaHalls",false),caveDesign,terrainRevision(data)>=189,terrainRevision(data)>=193,C.at("cave").value("raisedCaveHeight",0)==1?generatedMaxYExclusive:320,C.at("cave").value("uplandNetworks",0)==1};
+ bool const& continuousCaves=profile.cave.continuousSampling;
+ bool const& boundedAquifers=profile.cave.boundedAquifers;
+ bool const connectedCaves=profile.cave.connected();
+ bool const finiteCaveSystems=profile.cave.finiteSystems();
+ bool const groupedCaverns=profile.cave.groupedCaverns();
+ bool const& deepCaveLava=profile.cave.deepLava;
+ bool const& caveDesign=profile.historical.caveDesign;
+ CavernGroups cavernGroups{terrainSeed,profile.cave.irregularMegaHalls,caveDesign,profile.historical.cavernLavaBand,profile.historical.cavernChasms,profile.cave.raisedHeight?generatedMaxYExclusive:320,profile.cave.uplandNetworks};
  std::unordered_map<uint64_t,int> cavernHeights;
  double cavernHeight(int x,int z){auto i=cavernHeights.find(key2(x,z));if(i!=cavernHeights.end())return i->second;
   // Remote hall controls need the terrain envelope, not every distant region's
@@ -17,16 +19,10 @@
  static J underground(J const&v){if(!v.is_object()&&!v.is_array())return nullptr;if(v.is_object()&&v.value("type","")=="minecraft:range_choice"&&v.value("input",J())=="minecraft:overworld/sloped_cheese")return v.at("when_out_of_range");for(auto const&a:v){auto r=underground(a);if(!r.is_null())return r;}return nullptr;}
  void loadCaves(){
  caveRoof=num(C.at("cave"),"roof");caveFade=num(C.at("cave"),"fade");caveScale=num(C.at("epic"),"uniformScale");waterline=num(C,"undergroundWaterY");
- continuousCaves=C.at("cave").value("continuousSampling",0)==1;
- boundedAquifers=C.at("cave").value("boundedAquifers",0)==1;
- finiteCaveSystems=C.at("cave").value("algorithm","")=="finite-karst-v2";
- groupedCaverns=C.at("cave").value("algorithm","")=="bounded-cavern-groups-v3";
- deepCaveLava=C.at("cave").value("deepLava",0)==1;
  if(data.contains("cavernPlan")){auto const&p=data.at("cavernPlan");if(p.at("seed")!=terrainSeed||p.at("algorithm")!="cavern-height-controls-v1")throw std::runtime_error("Cavern height plan mismatch");
   cavernHeights.reserve(p.at("samples").size());for(auto const&r:p.at("samples"))cavernHeights.emplace(key2(r.at(0).get<int>(),r.at(1).get<int>()),r.at(2).get<int>());
  }
- finiteCaves.enableHalls(C.at("cave").value("largeHalls",0)==1);
- connectedCaves=groupedCaverns||finiteCaveSystems||C.at("cave").value("algorithm","")=="connected-passages-v1";
+ finiteCaves.enableHalls(profile.cave.largeHalls);
  if(!connectedCaves){auto branch=underground(data.at("functions").at("minecraft:overworld"));if(branch.is_null())throw std::runtime_error("No underground density");cave=caves.compile(J{{"type","minecraft:interpolated"},{"argument",J{{"type","minecraft:min"},{"argument1",branch},{"argument2","minecraft:overworld/caves/noodle"}}}});}
  }
  bool isCave(int x,int y,int z,int height){

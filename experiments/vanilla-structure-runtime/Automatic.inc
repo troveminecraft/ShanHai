@@ -30,11 +30,11 @@ void reportStructureFailure(std::string_view phase, std::exception const &error,
     out << message << "\nRestart after correcting the cause; do not remove the mod from this world.\n";
     out.flush();
 }
-extern J entityLedger;
-std::atomic_bool entityLedgerReady = false;
+auto& entityLedger=structureSession.population.ledger;
+auto& entityLedgerReady=structureSession.population.ready;
 bool villageActorChunk(StructureStart *, BoundingBox const &);
 using NativeEntityJob = worldgen_rules::StructureEntityJob<StructureStart *, BoundingBox>;
-worldgen_rules::StructureEntityQueue<StructureStart *, BoundingBox> nativeEntityQueue;
+auto& nativeEntityQueue=structureSession.population.entities;
 auto &nativeEntityJobs = nativeEntityQueue.pending;
 auto &queuedEntityKeys = nativeEntityQueue.queued;
 void queueStructureEntities(StructureStart *start, BoundingBox clip, std::string const &family,
@@ -638,8 +638,7 @@ bool runAutomaticStage(Level &level, ChunkViewSource &view) {
         SeededReadScope seededReads;
         if (structureStageFailed)
             return false;
-        bool alreadyFiltered;
-        { std::lock_guard lock(prefilteredMutex); alreadyFiltered = prefilteredChunks.erase({cp->x, cp->z}) > 0; }
+        bool alreadyFiltered=structureVegetation.consumeFiltered(cp->x,cp->z);
         // Bound startup diagnostics; do not open a log file for every ordinary chunk.
         if (storageLogRows++ < 128)
             terrain_runtime::DeferredDiagnosticLine(folder / "automatic-storage-checks.jsonl")

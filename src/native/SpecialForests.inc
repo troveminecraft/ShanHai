@@ -74,7 +74,7 @@ ForestTree specialTreeCandidate(int gx,int gz,bool denseMangrove=false){return (
  a.ground=*std::max_element(a.feet.begin(),a.feet.end());
  a.exceptional=r(4)<.045&&hi-lo<=2&&s.height<270&&s.H>.62;
  a.height=(a.biome==forest_capabilities::Cherry?8:12)+int(r(5)*(a.biome==forest_capabilities::Cherry?6:10))+(a.exceptional?8:0);
- if(a.biome==forest_capabilities::Cherry&&C.value("cherryRevision",0)>=2)a.height+=7+int(r(12)*4);
+ if(a.biome==forest_capabilities::Cherry&&profile.forest.branchingCherry())a.height+=7+int(r(12)*4);
  a.height=std::min(a.height,Height-68-a.ground);
  if(a.height<(a.biome==forest_capabilities::Cherry?8:10))return ForestTree{};
  a.crown=3.5+r(6)*1.7+(a.exceptional?1.2:0);a.angle=r(7)*6.283185307;
@@ -149,7 +149,7 @@ std::shared_ptr<ForestModel> specialTreeModel(int gx,int gz,bool denseMangrove=f
   return out;
  }
  int top=a.ground+a.height-3;
- bool branchedCherry=cherry&&C.value("cherryRevision",0)>=2;
+ bool branchedCherry=cherry&&profile.forest.branchingCherry();
  crown(a.x+.5,top+1,a.z+.5,a.crown*(branchedCherry?.72:1),branchedCherry?3.:cherry?1.8:2.5);
  for(int k=0;k<(cherry?3:4);++k){
   double angle=a.angle+k*(cherry?2.094395102:1.570796327);

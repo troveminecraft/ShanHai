@@ -7,8 +7,8 @@
    q=std::min(q,singlePoolDistance(l,x,z));}
   return q;
  }
- bool clusteredPools=C.value("smallPoolsVersion",0)>=2;
- bool stoneRimPools=C.value("smallPoolsVersion",0)>=3;
+ bool const& clusteredPools=profile.terrain.clusteredPools;
+ bool const& stoneRimPools=profile.terrain.stoneRimPools;
  bool evaluatingSmallPool=false;
  Cache<uint64_t,SmallPool> smallPools{256};
  SmallPool smallPool(int gx,int gz){return smallPools.get(key2(gx,gz),[&]{SmallPool p;

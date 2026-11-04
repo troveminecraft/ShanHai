@@ -1,4 +1,5 @@
 #include "rules/StructureStage.h"
+#include "runtime/NativeStructureHooks.h"
 #include <iostream>
 #include <thread>
 #include <vector>
