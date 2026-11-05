@@ -369,3 +369,8 @@ target("sparse_recipe_geometry")
     add_packages("nlohmann_json")
     add_files("sparse_recipe_geometry.cpp")
 target_end()
+
+target("village_jigsaw")
+    set_kind("binary")
+    add_files("village_jigsaw.cpp")
+target_end()

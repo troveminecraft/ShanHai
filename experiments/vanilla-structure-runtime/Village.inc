@@ -164,46 +164,37 @@ void prepareVillagePlan(Dimension &d, ChunkPos cp, uint seed, VillagePlan &resul
     bedrock_compat::seedStructure(rng, cp.x, cp.z, 10387312, seed);
     PlanningHeights heights(field.get(), PlanningHeightMode::Cache);
     auto t = std::chrono::steady_clock::now();
-    LegacyJigsawPlacement::PieceFactory factory;
-    if(ordered)villagePieceFactory=&factory;
-    struct FactoryReset{~FactoryReset(){villagePieceFactory=nullptr;}}factoryReset;
-    auto start = f.createStructureStart(d, bs, rng, cp, provider);
+    auto selected = VillageJigsaw::create(ordered, nullptr, [&] {
+        return f.createStructureStart(d, bs, rng, cp, provider);
+    });
+    auto& start = selected.start;
     if (!start || !start->isValid())
         return;
     if (input.at("config").value("sharedRules", J::object()).value("villageSizeClasses", false)) {
-        int baseline = 0;
-        for (auto const &p : *start->pieces)
-            baseline += worldgen_rules::villageBuilding(
-                *static_cast<PoolElementStructurePiece *>(p.get())->mElement.mLocation);
+        int baseline = villageBuildingCount(*start->pieces);
         auto budget =
             worldgen_rules::villageGrowthBudget({cp.x, cp.z}, seed, baseline, int(start->pieces->size()));
-        VillageGrowthContext growth{budget};
-        villageGrowth = &growth;
-        struct GrowthReset {
-            ~GrowthReset() {
-                villageGrowth = nullptr;
-            }
-        } growthReset;
         Random expandedRandom(seed, true);
         bedrock_compat::seedStructure(expandedRandom, cp.x, cp.z, 10387312, seed);
-        auto expanded = f.createStructureStart(d, bs, expandedRandom, cp, provider);
-        if (expanded && expanded->isValid()) {
-            auto b=*expanded->boundingBox;
+        auto expanded = VillageJigsaw::create(ordered, &budget, [&] {
+            return f.createStructureStart(d, bs, expandedRandom, cp, provider);
+        });
+        if (expanded.start && expanded.start->isValid()) {
+            auto b=*expanded.start->boundingBox;
             // Oversized old jigsaw plans were never accepted villages. Use
             // their original native plan as the expansion baseline instead.
             bool previousFootprint=b.min.x>=wx-worldgen_rules::VillageReach&&b.max.x<=wx+worldgen_rules::VillageReach&&
                 b.min.z>=wz-worldgen_rules::VillageReach&&b.max.z<=wz+worldgen_rules::VillageReach;
-            if(!ordered||previousFootprint)start=std::move(expanded);
+            if (!ordered || previousFootprint) selected.replaceWith(std::move(expanded));
         }
-        growth.scanned=0;growth.buildings=0;
-        growth.count(*start->pieces);
+        int actual = villageBuildingCount(*start->pieces);
         result.diagnostics["size"] = {{"scale", budget.scale},
                                       {"baselineBuildings", baseline},
                                       {"targetBuildings", budget.buildings},
-                                      {"actualBuildings", growth.buildings},
+                                      {"actualBuildings", actual},
                                       {"pieceLimit", budget.pieces}};
     }
-    if(ordered&&!arrangeVillage(*start,result,cp,seed,center.biome,factory))return;
+    if(ordered&&!arrangeVillage(*start,result,cp,seed,center.biome,selected.factory))return;
     auto size = result.diagnostics.value("size", J::object());
     auto arranged=result.diagnostics.value("ordered",J::object());
     if (!buildSharedVillage(*start, result, cp, seed, center.biome))

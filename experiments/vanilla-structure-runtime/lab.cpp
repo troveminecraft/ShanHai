@@ -47,6 +47,7 @@
 #include "rules/StructureStage.h"
 #include "runtime/NativeStructureHooks.h"
 #include "runtime/PlanningHeightScope.h"
+#include "runtime/VillageJigsawScope.h"
 #include "runtime/StructureVegetationState.h"
 #include "runtime/StructurePopulationState.h"
 #include "runtime/NativeStructureRegistryState.h"
@@ -1244,7 +1245,9 @@ class Mod {
                         ChunkPos cp{169, -595};
                         bedrock_compat::seedStructure(rng, cp.x, cp.z, 10387312, seed);
                         PlanningHeights heights(field.get(), PlanningHeightMode::Cache);
-                        auto start = f.createStructureStart(d, bs, rng, cp, provider);
+                        auto start = VillageJigsaw::create(false, nullptr, [&] {
+                            return f.createStructureStart(d, bs, rng, cp, provider);
+                        }).start;
                         J row = {{"biome", name},
                                  {"valid", bool(start) && start->isValid()},
                                  {"fixtureOnly", true}};
@@ -1499,7 +1502,9 @@ class Mod {
                         bedrock_compat::seedStructure(rng, cp.x, cp.z, 10387312, seed);
                         PlanningHeights heights(field.get(), PlanningHeightMode::Adapt);
                         auto t = std::chrono::steady_clock::now();
-                        auto start = feature.createStructureStart(d, bs, rng, cp, provider);
+                        auto start = VillageJigsaw::create(false, nullptr, [&] {
+                            return feature.createStructureStart(d, bs, rng, cp, provider);
+                        }).start;
                         J pieces = J::array();
                         if (start)
                             for (auto const &p : *start->pieces) {

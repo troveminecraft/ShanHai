@@ -14,22 +14,28 @@ bool arrangeVillage(StructureStart&start,VillagePlan&result,ChunkPos cp,uint see
  auto sample=[](int x,int z){return field->surface(x+32768,z+32768,false);};
  auto plan=input.at("config").value("orderedVillages",0)>=2
     ?worldgen_rules::clusterVillage(source,sample):worldgen_rules::orderVillage(source,sample);
- result.diagnostics["ordered"]={{"baselineBuildings",plan.baseline},{"targetBuildings",plan.target},
+ J ordered={{"baselineBuildings",plan.baseline},{"targetBuildings",plan.target},
   {"accepted",plan.accepted},{"reason",plan.rejection},{"surfaceQueries",plan.surfaceQueries}};
- if(!plan.accepted)return false;
- std::vector<std::unique_ptr<StructurePiece>> pieces;pieces.reserve(plan.lots.size());
- // Expand housing, not the initial AI population. The first copy of each
- // original template retains its native residents and animal markers.
- result.populationPieces.clear();result.populationPieces.reserve(plan.lots.size());
- for(auto const&lot:plan.lots){auto const&p=*static_cast<PoolElementStructurePiece*>((*start.pieces)[lot.prototype].get());
-  auto junction=*p.mJigsawJunction;
-  // Pass the native reference unchanged, exactly as the parent builder does;
-  // moveBoundingBox updates native caches and junction coordinates together.
-  auto clone=factory(p.mElement,*p.mPosition,p.mRotation,p.mGenDepth,junction,*p.mBoundingBox,*p.mRefPos);
-  if(!clone)throw std::runtime_error("Native village piece factory returned null");
-  clone->moveBoundingBox(lot.delta.x,lot.delta.y,lot.delta.z);pieces.push_back(std::move(clone));
-  result.populationPieces.push_back(lot.populate);
+ if (!plan.accepted) {
+     result.diagnostics["ordered"] = std::move(ordered);
+     return false;
  }
- *start.pieces=std::move(pieces);bedrock_compat::calculateBoundingBox(start);result.plannedRoads=std::move(plan.roads);
- result.diagnostics["ordered"]["actualBuildings"]=plan.target;return true;
+ ordered["actualBuildings"] = plan.target;
+ J diagnostics = result.diagnostics;
+ diagnostics["ordered"] = std::move(ordered);
+ // Keep the original pieces and their population markers together if any
+ // native clone, move or bounds pass fails. Only first copies retain residents.
+ terrain_runtime::replaceVillageLots(*start.pieces, *start.boundingBox, result.populationPieces, plan.lots,
+     [&](auto const& lot) {
+         auto const& p = *static_cast<PoolElementStructurePiece*>((*start.pieces)[lot.prototype].get());
+         auto junction = *p.mJigsawJunction;
+         return factory(p.mElement, *p.mPosition, p.mRotation, p.mGenDepth, junction, *p.mBoundingBox, *p.mRefPos);
+     },
+     [](auto& piece, auto const& lot) {
+         piece.moveBoundingBox(lot.delta.x, lot.delta.y, lot.delta.z);
+     },
+     [&] { bedrock_compat::calculateBoundingBox(start); });
+ result.plannedRoads.swap(plan.roads);
+ result.diagnostics.swap(diagnostics);
+ return true;
 }
