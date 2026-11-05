@@ -180,13 +180,14 @@ struct StructureTestTeleport {
 // The catalog borrows the adapter's pure planning entry points under its usual
 // mutex. Every live cache is restored even if a native planner throws.
 struct StructureTestPlanScope {
+ PlanningHeights::SeparateField heightBoundary;
  StructureSession::Plans::ScopedExchange plans{structureSession.planning};
  decltype(structureSession.nativeRegistry)::DelegateMap delegates;
  decltype(cityLinks) links;decltype(cityNeighbourCache) neighbours;
  decltype(vegetationPairs) vegetation;std::vector<std::unique_ptr<StructureStart>> owned;
  void swap(){field.swap(structureTest.terrain);plans.exchange();extraDelegates.swap(delegates);cityLinks.swap(links);cityNeighbourCache.swap(neighbours);vegetationPairs.swap(vegetation);}
  StructureTestPlanScope(){swap();auditPlanningStarts=&owned;auditVillageDelegate=structureTest.delegate.get();}
- ~StructureTestPlanScope(){swap();auditPlanningStarts=nullptr;auditVillageDelegate=nullptr;adaptHeightMap=false;planningHeights=nullptr;}
+ ~StructureTestPlanScope(){swap();auditPlanningStarts=nullptr;auditVillageDelegate=nullptr;}
 };
 void tickStructureTest(Level&level){
  auto&s=structureTest;if(!s.enabled||(s.complete&&s.biomesDone())||!s.error.empty()||interactionAuditActive||atlasCatalog.active)return;

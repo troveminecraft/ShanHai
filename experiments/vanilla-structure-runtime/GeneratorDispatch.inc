@@ -17,7 +17,7 @@ void voidHeightDispatch(WorldGenerator *generator,BlockVolume &volume,ChunkPos c
     if(frozenMansionOrigin)return;
 #endif
     reinterpret_cast<VoidHeightFunction>(voidGeneratorOriginal[1])(generator,volume,cp,heights,flag);
-    if(adaptHeightMap && heights && structureGeneratorMatches(generator)) *heights=terrainHeightMap(cp);
+    if(auto* terrain=PlanningHeights::adaptedField(); terrain && heights && structureGeneratorMatches(generator)) *heights=terrainHeightMap(*terrain,cp);
 }
 std::array<void*,2> voidGeneratorReplacements() {
     return {ll::memory::toFuncPtr(&voidDecorationDispatch),ll::memory::toFuncPtr(&voidHeightDispatch)};

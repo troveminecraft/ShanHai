@@ -20,7 +20,7 @@ public:
  bool postProcess(BlockSource& b,Random& r,BoundingBox const& clip)override{return instance->postProcess(b,r,clip);}
 };
 LL_TYPE_INSTANCE_HOOK(ModernGround,ll::memory::HookPriority::Normal,br::worldgen::ChunkAccessor,&br::worldgen::ChunkAccessor::getFirstFreeHeight,int,int x,int z,br::worldgen::HeightmapProjection::Type type){
- if(adaptHeightMap)return field->surface(x+32768,z+32768).height+1;
+ if(auto* terrain=PlanningHeights::adaptedField())return terrain->surface(x+32768,z+32768).height+1;
  return origin(x,z,type);
 }
 std::unique_ptr<StructureStart> createModern(Dimension& d,int type,ChunkPos cp){

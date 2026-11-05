@@ -49,6 +49,7 @@ void memoryAuditProbe(Dimension&d){
 }
 
 struct AuditPlanScope {
+ PlanningHeights::SeparateField heightBoundary;
  std::optional<int> oldVillageSpacing=auditVillageSpacing;
  std::optional<int> oldVillageReach=auditVillageReach;
  J oldInput;std::unique_ptr<terrain_kernel::Field> oldField;
@@ -60,9 +61,13 @@ struct AuditPlanScope {
  std::unique_ptr<TerrainVillageFeature> villageDelegate;
  AuditPlanScope(Dimension&d,J const&data,uint seed){
   auto next=std::make_unique<terrain_kernel::Field>(data);villageDelegate=std::make_unique<TerrainVillageFeature>(seed,d.getBiomeRegistry());
-  auditVillageSpacing=worldgen_rules::configuredVillageSpacing(data.at("config").value("villageSpacing",32));
-  auditVillageReach=data.at("config").value("orderedVillages",0)>=1?worldgen_rules::OrderedVillageReach:worldgen_rules::VillageReach;
-  oldInput=std::move(input);input=data;oldField=std::move(field);field=std::move(next);
+  // Prepare all throwing inputs before replacing the live world. data may
+  // alias input, and a failed audit constructor does not run its destructor.
+  J nextInput=data;
+  int spacing=worldgen_rules::configuredVillageSpacing(nextInput.at("config").value("villageSpacing",32));
+  int reach=nextInput.at("config").value("orderedVillages",0)>=1?worldgen_rules::OrderedVillageReach:worldgen_rules::VillageReach;
+  auditVillageSpacing=spacing;auditVillageReach=reach;
+  oldInput.swap(input);input.swap(nextInput);oldField.swap(field);field.swap(next);
   oldCityLinks.swap(cityLinks);oldCityNeighbours.swap(cityNeighbourCache);plans.exchange();oldDelegates.swap(extraDelegates);oldVegetation.swap(vegetationPairs);
   auditPlanningSeed=seed;auditPlanningStarts=&owned;auditVillageDelegate=villageDelegate.get();
  }
@@ -71,7 +76,7 @@ struct AuditPlanScope {
   structureSession.planning.clearAuditPlans([] { iglooPopulationPlans.clear(); }, [] { structureSession.nativeRegistry.clearDelegatesAfterPlans(); });vegetationPairs.clear();owned.clear();
   plans.restore();extraDelegates.swap(oldDelegates);vegetationPairs.swap(oldVegetation);
   auditVillageSpacing=oldVillageSpacing;auditVillageReach=oldVillageReach;
-  input=std::move(oldInput);field=std::move(oldField);auditPlanningStarts=nullptr;auditPlanningSeed.reset();auditVillageDelegate=nullptr;adaptHeightMap=false;planningHeights=nullptr;
+  input=std::move(oldInput);field=std::move(oldField);auditPlanningStarts=nullptr;auditPlanningSeed.reset();auditVillageDelegate=nullptr;
  }
 };
 std::vector<Block const*> auditPalette(){

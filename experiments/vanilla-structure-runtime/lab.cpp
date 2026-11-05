@@ -46,6 +46,7 @@
 #include "rules/StructureLifecycle.h"
 #include "rules/StructureStage.h"
 #include "runtime/NativeStructureHooks.h"
+#include "runtime/PlanningHeightScope.h"
 #include "runtime/StructureVegetationState.h"
 #include "runtime/StructurePopulationState.h"
 #include "runtime/NativeStructureRegistryState.h"
@@ -376,34 +377,22 @@ class TerrainPointBiomes final : public FixedBiomeSource {
         return entries.at(s.biome);
     }
 };
-thread_local bool adaptHeightMap = false;
+using PlanningHeights = terrain_runtime::PlanningHeightScope<terrain_kernel::Field>;
+using terrain_runtime::PlanningHeightMode;
 #ifdef SHANHAI_MC_26_51
 thread_local BlockPos const* frozenMansionOrigin=nullptr;
 #endif
-thread_local unsigned heightMapCalls = 0;
-thread_local std::map<std::pair<int, int>, std::vector<short>> *planningHeights = nullptr;
-std::vector<short> terrainHeightMap(ChunkPos cp) {
-    auto key = std::pair{cp.x, cp.z};
-    if (planningHeights) {
-        auto it = planningHeights->find(key);
-        if (it != planningHeights->end())
-            return it->second;
-    }
-    std::vector<short> heights(256);
-    for (int z = 0; z < 16; ++z)
-        for (int x = 0; x < 16; ++x)
-            heights[z * 16 + x] =
-                short(field->surface(cp.x * 16 + x + 32768, cp.z * 16 + z + 32768).height + 1);
-    if (planningHeights)
-        planningHeights->emplace(key, heights);
-    return heights;
+std::vector<short> terrainHeightMap(terrain_kernel::Field& terrain, ChunkPos cp) {
+    return PlanningHeights::chunk(&terrain, cp.x, cp.z, [&terrain](int x, int z) {
+        return terrain.surface(x + 32768, z + 32768).height + 1;
+    });
 }
 LL_TYPE_INSTANCE_HOOK(SurfaceMapProbe, ll::memory::HookPriority::Normal, WorldGenerator,
                       &WorldGenerator::computeChunkHeightMap, std::vector<short>, ChunkPos const &cp) {
-    if (!adaptHeightMap)
+    auto* terrain = PlanningHeights::countNativeMap();
+    if (!terrain)
         return origin(cp);
-    ++heightMapCalls;
-    return terrainHeightMap(cp);
+    return terrainHeightMap(*terrain, cp);
 }
 bool structureGeneratorMatches(void const *generator) {
     // An ICF stub may belong to unrelated classes too: compare the known
@@ -423,18 +412,11 @@ LL_TYPE_INSTANCE_HOOK(VillageHeightProbe, ll::memory::HookPriority::Normal, Worl
     if(frozenMansionOrigin)return; // Native factory's already-air scratch volume, no chunk requests.
 #endif
     origin(volume, cp, heights, flag);
-    if (adaptHeightMap && heights && structureGeneratorMatches(this))
-        *heights = terrainHeightMap(cp);
+    if (auto* terrain = PlanningHeights::adaptedField(); terrain && heights && structureGeneratorMatches(this))
+        *heights = terrainHeightMap(*terrain, cp);
 }
 J scanCandidates(Dimension &dim, int mode) {
     bool reverse = mode == 1 || mode == 4 || mode == 6;
-    adaptHeightMap = mode >= 3;
-    heightMapCalls = 0;
-    struct ResetMap {
-        ~ResetMap() {
-            adaptHeightMap = false;
-        }
-    } resetMap;
     provider.overrideHeight = mode == 2 ? 80 : -32768;
     struct Reset {
         ~Reset() {
@@ -442,6 +424,7 @@ J scanCandidates(Dimension &dim, int mode) {
         }
     } reset;
     initialize();
+    PlanningHeights heights(field.get(), mode >= 3 ? PlanningHeightMode::Adapt : PlanningHeightMode::Native);
     auto biome = dim.getBiomeRegistry().lookupByName("desert");
     if (!biome)
         biome = dim.getBiomeRegistry().lookupByName("minecraft:desert");
@@ -493,8 +476,8 @@ J scanCandidates(Dimension &dim, int mode) {
             if (fit && hi - lo <= 6)
                 positions.push_back(J{{"x", x * 16}, {"z", z * 16}, {"groundMin", lo}, {"groundMax", hi}});
         }
-    J result{{"adaptedHeightMap", adaptHeightMap},
-             {"heightMapCalls", heightMapCalls},
+    J result{{"adaptedHeightMap", PlanningHeights::adaptedField() != nullptr},
+             {"heightMapCalls", heights.calls()},
              {"nativeCandidateCount", candidates},
              {"eligiblePositions", positions},
              {"scannedChunks", 51200},
@@ -568,13 +551,7 @@ void naturalPlan(Dimension &dim, int x, int z) {
     ChunkPos requested{chunk(x), chunk(z)};
     auto candidate = StructureFeature::getChunkPosInSpace(requested, random, seed, feature.mSpacing,
                                                           feature.mMinSeparation, 0xdb1471, false);
-    adaptHeightMap = true;
-    heightMapCalls = 0;
-    struct Reset {
-        ~Reset() {
-            adaptHeightMap = false;
-        }
-    } reset;
+    PlanningHeights heights(field.get(), PlanningHeightMode::Adapt);
     if (!feature.isFeatureChunk(biomes, random, candidate, seed, provider, dim))
         throw std::runtime_error("Native candidate rejected actual biome or terrain");
     plan(dim, candidate.x * 16, candidate.z * 16);
@@ -586,7 +563,7 @@ void naturalPlan(Dimension &dim, int x, int z) {
                            {"separation", int(feature.mMinSeparation)},
                            {"salt", 0xdb1471},
                            {"actualPointBiome", true},
-                           {"heightMapCalls", heightMapCalls},
+                           {"heightMapCalls", heights.calls()},
                            {"candidate", {candidate.x, candidate.z}}};
     report["automaticGenerationStage"] = false;
     save();
@@ -1266,15 +1243,7 @@ class Mod {
                         Random rng(seed, true);
                         ChunkPos cp{169, -595};
                         bedrock_compat::seedStructure(rng, cp.x, cp.z, 10387312, seed);
-                        std::map<std::pair<int, int>, std::vector<short>> h;
-                        planningHeights = &h;
-                        adaptHeightMap = true;
-                        struct Reset {
-                            ~Reset() {
-                                adaptHeightMap = false;
-                                planningHeights = nullptr;
-                            }
-                        } reset;
+                        PlanningHeights heights(field.get(), PlanningHeightMode::Cache);
                         auto start = f.createStructureStart(d, bs, rng, cp, provider);
                         J row = {{"biome", name},
                                  {"valid", bool(start) && start->isValid()},
@@ -1528,12 +1497,7 @@ class Mod {
                         ChunkPos cp{chunk(std::get<int>(*c["x"].as_ptr())),
                                     chunk(std::get<int>(*c["z"].as_ptr()))};
                         bedrock_compat::seedStructure(rng, cp.x, cp.z, 10387312, seed);
-                        adaptHeightMap = true;
-                        struct Reset {
-                            ~Reset() {
-                                adaptHeightMap = false;
-                            }
-                        } reset;
+                        PlanningHeights heights(field.get(), PlanningHeightMode::Adapt);
                         auto t = std::chrono::steady_clock::now();
                         auto start = feature.createStructureStart(d, bs, rng, cp, provider);
                         J pieces = J::array();

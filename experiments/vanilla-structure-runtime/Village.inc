@@ -162,15 +162,7 @@ void prepareVillagePlan(Dimension &d, ChunkPos cp, uint seed, VillagePlan &resul
     VillageFeature f(seed, 32, 8, d.getBiomeRegistry());
     Random rng(seed, true);
     bedrock_compat::seedStructure(rng, cp.x, cp.z, 10387312, seed);
-    std::map<std::pair<int, int>, std::vector<short>> heights;
-    planningHeights = &heights;
-    adaptHeightMap = true;
-    struct Reset {
-        ~Reset() {
-            adaptHeightMap = false;
-            planningHeights = nullptr;
-        }
-    } reset;
+    PlanningHeights heights(field.get(), PlanningHeightMode::Cache);
     auto t = std::chrono::steady_clock::now();
     LegacyJigsawPlacement::PieceFactory factory;
     if(ordered)villagePieceFactory=&factory;

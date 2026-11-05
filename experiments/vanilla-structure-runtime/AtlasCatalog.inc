@@ -22,13 +22,14 @@ void tickAtlasCatalog(Level&level){
   // Swap only while holding the same mutex used by world generation. Input is
   // the current frozen seed. Destruction restores every live cache on errors.
   struct Context {
+   PlanningHeights::SeparateField heightBoundary;
    StructureSession::Plans::ScopedExchange plans{structureSession.planning};
    decltype(structureSession.nativeRegistry)::DelegateMap delegates;
    decltype(cityLinks) links;decltype(cityNeighbourCache) neighbours;
    decltype(vegetationPairs) vegetation;std::vector<std::unique_ptr<StructureStart>> owned;
    void swap(){field.swap(atlasCatalog.terrain);plans.exchange();extraDelegates.swap(delegates);cityLinks.swap(links);cityNeighbourCache.swap(neighbours);vegetationPairs.swap(vegetation);}
    Context(){swap();auditPlanningStarts=&owned;auditVillageDelegate=atlasCatalog.delegate.get();}
-   ~Context(){swap();auditPlanningStarts=nullptr;auditVillageDelegate=nullptr;adaptHeightMap=false;planningHeights=nullptr;}
+   ~Context(){swap();auditPlanningStarts=nullptr;auditVillageDelegate=nullptr;}
   } context;
   uint seed=structureSeed(*dim);for(int budget=0;budget<64&&atlasCatalog.type<14;++budget){
    int t=atlasCatalog.type;if(t==7&&!mansionHabitatAvailable){++atlasCatalog.type;atlasCatalog.index=0;continue;}

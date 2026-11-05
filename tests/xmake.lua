@@ -353,3 +353,8 @@ target("tree_ground")
     add_packages("nlohmann_json")
     add_files("tree_ground.cpp")
 target_end()
+
+target("structure_planning_height")
+    set_kind("binary")
+    add_files("structure_planning_height.cpp")
+target_end()

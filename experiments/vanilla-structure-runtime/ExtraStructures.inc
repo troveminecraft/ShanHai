@@ -374,15 +374,7 @@ std::unique_ptr<StructureStart> createExtra(Dimension &d, int type, ChunkPos cp)
     uint seed = structureSeed(d);
     Random rng(seed, true);
     bedrock_compat::seedStructure(rng, cp.x, cp.z, 165745296 + type, seed);
-    std::map<std::pair<int, int>, std::vector<short>> heights;
-    planningHeights = &heights;
-    adaptHeightMap = true;
-    struct Reset {
-        ~Reset() {
-            adaptHeightMap = false;
-            planningHeights = nullptr;
-        }
-    } reset;
+    PlanningHeights heights(field.get(), PlanningHeightMode::Cache);
     if (type >= 10)
         return createModern(d, type, cp);
     if (type == 2)

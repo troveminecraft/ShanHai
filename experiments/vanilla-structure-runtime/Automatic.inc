@@ -361,12 +361,7 @@ void prepareScatteredPlan(Dimension &dim, ChunkPos candidate, uint seed, AutoBlu
     TerrainPointBiomes actual(dim, *biome);
     RandomScatteredLargeFeature feature(seed);
     Random rng(seed, true);
-    adaptHeightMap = true;
-    struct Reset {
-        ~Reset() {
-            adaptHeightMap = false;
-        }
-    } reset;
+    PlanningHeights heights(field.get(), PlanningHeightMode::Adapt);
     if (!feature.isFeatureChunk(actual, rng, candidate, seed, provider, dim))
         return;
     // Bind the whole-footprint ground level before any per-chunk writes. This avoids
