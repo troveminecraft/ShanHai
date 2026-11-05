@@ -18,6 +18,7 @@
 #include "features/SurfaceFlora.h"
 #include "features/CaveWaterfalls.h"
 #include "features/OreExposure.h"
+#include "features/TreeGround.h"
 #include <chrono>
 #include <unordered_set>
 namespace nativegen {
@@ -52,40 +53,10 @@ class Engine {
  J const&C;terrain_recipe::GenerationProfile const profile;uint32_t terrainSeed;std::unique_ptr<Field> ownedField;Field& field;Perlin forestNoise,understoryNoise;
  bool legacyStructures=true;
  bool treeSubstrates=false,glacierEcologyEnabled=false,rootedTreeSoil=false;
- Cache<uint64_t,bool> rootedSoilCache{8192};
- KARMA_NOINLINE bool finalPlantingSoil(Surface const&s,int x,int z){
-  return rootedSoilCache.get(key2(x,z),[&]{
-   auto actual=s;
-   if(s.scarp>.05||s.coast>.45||s.stone>=.5||s.cliffLow>-32768)actual.rock=1;
-   else if(s.rockCap==0)actual.rock=0;
-   else field.surfaceRock(actual,x,z);
-   auto soil=[](int b){return b==3||b==4||b==32||b==33||b==80||b==85||b==forest_palette::PaleMoss;};
-   int block=field.material(actual,x,actual.height,z);
-   return soil(block)||(block==7&&soil(field.material(actual,x,actual.height-1,z)));
-  });
- }
- // Climate/biome eligibility is not planting ground: river deposition can
- // replace forest soil with bare sand while the climate remains unchanged.
- // Check final terrain material at cached tree anchors/footprints, before
- // spacing reservations or voxel placement. Keep existing rocky-slope policy.
+ features::TreeGround treeGround;
  bool treeGroundAllowed(Surface const&s,int x,int z,bool reservations=true){
-  if(reservations&&nativeReserved(x,z))return false;
-  if(s.fluvialType)return false;
-  if(s.iceHabitat>0){
-   // Footprint checks test soil, not 25 independent climate lotteries.
-   // Ecology applies one density fade at each feature anchor instead.
-   if(gradualIceEcotone){if(s.iceHabitat>=.60)return false;}
-   else if(s.iceHabitat>=.10||hash01(x,z,terrainSeed^51601)<smooth(.005,.10,s.iceHabitat))return false;
-   if(s.iceGround==2||s.iceGround==42||s.iceGround==143)return false;
-  }
-  if(!treeSubstrates)return true;
-  if(s.river||s.riverDeposit||s.kind==2||s.kind==3||s.water>=s.height||s.lava>=s.height)return false;
-  if(rootedTreeSoil)return finalPlantingSoil(s,x,z);
-   // Candidate queries often omit slope for speed; rock is then still zero.
-   // Resolve the same final rock skin used by chunk generation before testing
-   // the substrate. Reuse this result across nearby tree footprints/candidates.
-  int block=field.material(s,x,s.height,z);
-  return block!=5&&block!=6&&block!=42&&block!=8&&block!=9&&block!=43;
+  return treeGround.allowed(s,x,z,reservations,{terrainSeed,gradualIceEcotone,treeSubstrates,rootedTreeSoil},
+                            features::TreeGroundView{field,nativeReservations});
  }
  struct Site{int id,x,z;double radius;};std::unordered_map<uint64_t,std::vector<Site>> sites;
  Cache<int,std::shared_ptr<Giant>> giantCache{128};Cache<uint64_t,Structure> structureCache{512};

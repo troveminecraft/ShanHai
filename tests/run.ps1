@@ -40,6 +40,7 @@ $cases = @(
     @{Name='small_feature_boundaries'; Args=@()},
     @{Name='structure_registry_state'; Args=@()},
     @{Name='structure_planning'; Args=@()},
+    @{Name='tree_ground'; Args=@()},
     @{Name='ore_exposure'; Args=@()},
     @{Name='cave_waterfalls'; Args=@()},
     @{Name='chunk_requests'; Args=@()},
