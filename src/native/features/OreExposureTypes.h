@@ -8,8 +8,6 @@ namespace nativegen::features {
 // terrain generator through these types. Coordinates remain game-world X/Z.
 struct ClosedRiftColumn {bool valid=false;int top=0,floor=0;double distance=0,opening=0,undercut=0;};
 struct DetailSite {int x=0,z=0,y=0,type=0;double radius=0,angle=0;};
-struct GrottoRun {int column,lo,hi,block;};
-using GrottoColumns=std::unordered_map<uint64_t,std::vector<GrottoRun>>;
 
 // The recipe's grotto runs are populated before generation and then immutable.
 // Copy the matching interval values into a cached column, so cache entries do

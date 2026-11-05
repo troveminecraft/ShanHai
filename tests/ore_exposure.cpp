@@ -23,6 +23,7 @@ struct OreExposureAdapter {
  using DetailSite=exposure::DetailSite;
  using GrottoRun=exposure::GrottoRun;
  exposure::GrottoColumns grottoRuns;
+ exposure::GrottoColumns const* grottoColumns() const {return grottoRuns.empty()?nullptr:&grottoRuns;}
  struct Rift {double cut=0;} selectedRift;
  ClosedRiftColumn plannedRift{};
  DetailSite selectedDetail{};
@@ -122,8 +123,8 @@ void coldPlannerGates(){
 }
 
 void cacheOwnership(){
- exposure::GrottoColumns empty;Noise noise;
- exposure::OreExposureView view(empty,noise);exposure::OreExposureCache cache;
+ Noise noise;
+ exposure::OreExposureView view(nullptr,noise);exposure::OreExposureCache cache;
  std::unordered_map<int,int> builds;
  auto build=[&](exposure::OreHaloCarves&,int x,int z){assert(z==-9);++builds[x];};
  auto s=glacier();
@@ -143,7 +144,7 @@ void cacheOwnership(){
  exposure::OreExposureCache retained;
  {
   exposure::GrottoColumns local;local[key2(-1,-2)]={{255,-10,-5,0},{255,30,40,8}};
-  assert(retained.afterMaterialAir(s,32767,-8,32751,exposure::OreExposureView{local,noise},
+  assert(retained.afterMaterialAir(s,32767,-8,32751,exposure::OreExposureView{&local,noise},
    [](exposure::OreHaloCarves&,int,int){}));
  }
  auto noBuild=[](exposure::OreHaloCarves&,int,int){assert(false);};
@@ -152,8 +153,8 @@ void cacheOwnership(){
 }
 
 void riftIntervals(){
- exposure::GrottoColumns empty;Noise noise;
- exposure::OreExposureView view(empty,noise);auto s=glacier();s.superGlacier=0;
+ Noise noise;
+ exposure::OreExposureView view(nullptr,noise);auto s=glacier();s.superGlacier=0;
  exposure::OreHaloCarves a;a.rift={true,100,-80,2,2,4};
  for(int y:{-80,-60,-59,-58,0,97,100,101})
   assert(exposure::oreCarveAir(s,0,y,0,a,view)==(y>-59&&y<=100));
@@ -171,8 +172,8 @@ void riftIntervals(){
 }
 
 void lateralAlcoves(){
- exposure::GrottoColumns empty;Noise noise{.55,0};
- exposure::OreExposureView view(empty,noise);auto s=glacier();
+ Noise noise{.55,0};
+ exposure::OreExposureView view(nullptr,noise);auto s=glacier();
  exposure::OreHaloCarves a;a.rift={true,100,0,7,2,4};
  for(int y:{83,84,88,92,93})assert(exposure::oreCarveAir(s,0,y,0,a,view)==(y>=84&&y<=92));
  noise.broad=.20;assert(!exposure::oreCarveAir(s,0,88,0,a,view));
@@ -193,8 +194,8 @@ void lateralAlcoves(){
 }
 
 void detailTunnels(){
- exposure::GrottoColumns empty;Noise noise;
- exposure::OreExposureView view(empty,noise);auto s=glacier();
+ Noise noise;
+ exposure::OreExposureView view(nullptr,noise);auto s=glacier();
  exposure::OreHaloCarves a;a.details.push_back({0,0,100,3,24,0});
  for(int y:{97,98,100,102,103})assert(exposure::oreCarveAir(s,0,y,0,a,view)==(y>=98&&y<=102));
  for(int y:{118,119,121,123,124})assert(exposure::oreCarveAir(s,24,y,0,a,view)==(y>=119&&y<=123));

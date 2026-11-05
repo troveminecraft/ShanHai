@@ -22,7 +22,7 @@ bool finalOreAir(Surface const&s,int wx,int y,int wz){
  // Original air remains an exclusion even if a later overlay covers it.
  // Material must short-circuit before querying sparse plans or their cache.
  if(field.material(s,wx,y,wz)==0)return true;
- return oreHaloCarves.afterMaterialAir(s,wx,y,wz,features::OreExposureView{grottoRuns,landscapeNoise},
+ return oreHaloCarves.afterMaterialAir(s,wx,y,wz,features::OreExposureView{grottoColumns(),landscapeNoise},
   [&](OreHaloCarves&a,int X,int Z){planOreIceCarves(a,s,X,Z);});
 }
 KARMA_NOINLINE void cleanupSnowSupports(std::vector<uint16_t>&raw,std::array<Surface,256>const&surfaces){

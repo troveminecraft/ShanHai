@@ -4,13 +4,26 @@
 namespace terrain_kernel {
 struct Context::Impl {
     nativegen::regional::Store store;
-    std::mutex shapeMutex;J shapeRecipe;
+    std::mutex resourceMutex;
+    J resourceRecipe;
     std::shared_ptr<nativegen::JungleShapes> jungleShapes;
-    std::shared_ptr<nativegen::JungleShapes> shapes(J const& recipe){
-        std::lock_guard lock(shapeMutex);
-        if(!jungleShapes){shapeRecipe=recipe;jungleShapes=std::make_shared<nativegen::JungleShapes>();}
-        // Alternate recipes may share regional storage, but never tree values.
-        return shapeRecipe==recipe?jungleShapes:std::make_shared<nativegen::JungleShapes>();
+    std::optional<nativegen::features::StoneGrottoCache> grottoCache;
+    struct WorkerCaches {
+        std::shared_ptr<nativegen::JungleShapes> jungles;
+        nativegen::features::StoneGrottoCache* grottos;
+    };
+    WorkerCaches workerCaches(J const& recipe) {
+        std::lock_guard lock(resourceMutex);
+        if (!jungleShapes) {
+            auto trees = std::make_shared<nativegen::JungleShapes>();
+            resourceRecipe = recipe;
+            if (auto it = resourceRecipe.find("stoneForestGrotto"); it != resourceRecipe.end())
+                grottoCache.emplace(*it);
+            jungleShapes = std::move(trees);
+        } else if (resourceRecipe != recipe) {
+            return {std::make_shared<nativegen::JungleShapes>(), nullptr};
+        }
+        return {jungleShapes, grottoCache ? &*grottoCache : nullptr};
     }
 };
 Context::Context() : impl(std::make_unique<Impl>()) {}
@@ -21,7 +34,7 @@ void Context::storage(J const& recipe, std::filesystem::path const& directory) {
 }
 J Context::statistics() const {
     nativegen::JungleShapes::Snapshot trees{};
-    {std::lock_guard lock(impl->shapeMutex);if(impl->jungleShapes)trees=impl->jungleShapes->statistics();}
+    {std::lock_guard lock(impl->resourceMutex);if(impl->jungleShapes)trees=impl->jungleShapes->statistics();}
     std::lock_guard lock(impl->store.mutex);
     return {{"residentPlans", impl->store.plans.size()},
             {"pendingPlans", impl->store.pendingPlans.size()},
@@ -58,9 +71,10 @@ struct Generator::Impl {
         : recipe(std::move(data)), ownedField(shared ? new Field(shared->impl) : new Field(recipe, std::move(context))),
           field(*ownedField), fieldLifetime(field.impl) {
         nativegen::regional::StoreScope scope(fieldLifetime->context->impl->store);
+        auto caches = fieldLifetime->context->impl->workerCaches(recipe);
         value = std::make_unique<nativegen::Engine>(recipe, std::move(reservations), vegetationOnly,
             fieldLifetime->value.get(), vegetationSource ? vegetationSource->impl->value.get() : nullptr,
-            fieldLifetime->context->impl->shapes(recipe));
+            std::move(caches.jungles), caches.grottos);
     }
 };
 Generator::Generator(J data, Reservations reservations, bool vegetationOnly,

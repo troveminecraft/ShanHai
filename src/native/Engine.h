@@ -19,6 +19,9 @@
 #include "features/CaveWaterfalls.h"
 #include "features/OreExposure.h"
 #include "features/TreeGround.h"
+#include "features/LavaFlows.h"
+#include "features/StoneGrotto.h"
+#include <optional>
 #include "features/LegacyVegetation.h"
 #include "features/LegacyStructures.h"
 #include <chrono>
@@ -89,7 +92,11 @@ class Engine {
  #include "SurfaceFlora.inc"
  #include "UndergroundPockets.inc"
  #include "SealedFluidCaves.inc"
- #include "StoneGrotto.inc"
+ std::shared_ptr<features::StoneGrotto const> stoneGrottoPlan;
+ bool stoneForestFalls=false;
+ features::GrottoColumns const* grottoColumns() const {
+  return stoneGrottoPlan ? stoneGrottoPlan->columns() : nullptr;
+ }
  #include "SnowRifts.inc"
  #include "IceFractures.inc"
  #include "ClosedIceRifts.inc"
@@ -103,16 +110,18 @@ class Engine {
  }
  #include "SmallIceSpikes.inc"
  #include "IceFeatures.inc"
- #include "LavaFlows.inc"
+ std::optional<features::LavaFlows> lavaFlowPlan;
  #include "LandscapeDetails.inc"
  #include "FinalTerrainOres.inc"
  #include "VanillaOres.inc"
  std::vector<SmallTree> smallTrees(int x0,int z0,int size,std::vector<Structure>const&ss){std::vector<SmallTree>out;for(int z=int(std::floor((z0-16)/4.))*4;z<z0+size+16;z+=4)for(int x=int(std::floor((x0-16)/4.))*4;x<x0+size+16;x+=4){if(profile.terrain.largeStoneForest&&std::hypot(x-32768-num(C.at("stoneForest"),"centerX"),z-32768-num(C.at("stoneForest"),"centerZ"))<12)continue;auto s=field.surface(x,z,false);if(s.treeD==0||forest_capabilities::biome(s.biome)||s.kind||s.e<=.02||coniferHabitat(s)||broadleafHabitat(s)||birchHabitat(s)||jungleHabitat(s)||wetDryHabitat(s)||(s.treeK!=5&&!treeGroundAllowed(s,x,z)))continue;if(hash01(x,z,terrainSeed)>=float(s.treeD)*16*field.ecologyTreeWeight(s)*std::max(0.,.55+.9*forestNoise.fbm(x*9/65536.,z*9/65536.,2)))continue;bool skip=false;for(auto const&a:ss)if(std::abs(x-a.x)<45&&std::abs(z-a.z)<45){skip=true;break;}if(skip)continue;double slope=std::hypot(field.base(x+1,z).height-field.base(x-1,z).height,field.base(x,z+1).height-field.base(x,z-1).height)/2.;if(slope>num(C.at("slope"),"tree"))continue;for(auto const&a:giants(x,z,1))if(std::hypot(x-a->x,z-a->z)<=a->radius+5){skip=true;break;}if(skip)continue;double scale=float(.75+.55*hash01(x,z,terrainSeed^37));int t=s.treeK,h=std::max(2,roundJS(C.at("treeModels").at("trunkHeights")[t].get<double>()*scale));out.push_back({x,z,h,t,C.at("treeModels").at("canopyRadii")[t].get<double>()*scale,double(s.height)});}return out;}
 public:
- explicit Engine(J const&data,std::vector<std::array<int,4>> reservations={},bool vegetationOnly=false,Field* sharedField=nullptr,Engine const* vegetationSource=nullptr,std::shared_ptr<JungleShapes> sharedJungles={}):nativeReservations(std::move(reservations)),C(data.at("config")),profile(data),terrainSeed(C.at("seed").get<uint32_t>()),ownedField(sharedField?nullptr:std::make_unique<Field>(data)),field(sharedField?*sharedField:*ownedField),forestNoise(seedHash(terrainSeed,41)),understoryNoise(seedHash(terrainSeed,809)){
+ explicit Engine(J const&data,std::vector<std::array<int,4>> reservations={},bool vegetationOnly=false,Field* sharedField=nullptr,Engine const* vegetationSource=nullptr,std::shared_ptr<JungleShapes> sharedJungles={},features::StoneGrottoCache* sharedGrottos=nullptr):nativeReservations(std::move(reservations)),C(data.at("config")),profile(data),terrainSeed(C.at("seed").get<uint32_t>()),ownedField(sharedField?nullptr:std::make_unique<Field>(data)),field(sharedField?*sharedField:*ownedField),forestNoise(seedHash(terrainSeed,41)),understoryNoise(seedHash(terrainSeed,809)){
   jungleShapes=sharedJungles?std::move(sharedJungles):std::make_shared<JungleShapes>();
   auto const& history=profile.historical;gradualIceEcotone=history.gradualIceEcotone;forestDesign=history.forestDesign;sealedFluidsEnabled=history.sealedFluids;
-  if(!vegetationOnly)loadLavaFlows(data);
+  if(!vegetationOnly && data.contains("lavaFlows"))
+   lavaFlowPlan.emplace(data.at("lavaFlows"), terrainSeed, Height,
+       [&](int x,int z){return field.surface(x,z,false);});
   legacyStructures=history.legacyStructures;
   rootedTreeSoil=history.rootedTreeSoil;vanillaOres=history.vanillaOres;finalTerrainOres=history.finalTerrainOres;
   landscapeDetails=history.landscapeDetails;
@@ -125,7 +134,13 @@ public:
   undergroundEcologyEnabled=profile.cave.undergroundEcology;
   caveBiomesEnabled=profile.cave.biomes;
   caveHabitatRefinement=profile.cave.habitatRefinement;
-  if(!vegetationOnly)loadStoneGrotto(data);
+  if(!vegetationOnly){
+   stoneForestFalls=profile.cave.stoneForestFalls;
+   if(auto it=data.find("stoneForestGrotto");it!=data.end()){
+    stoneGrottoPlan=sharedGrottos ? sharedGrottos->get(terrainSeed,Height)
+        : std::make_shared<features::StoneGrotto const>(*it,terrainSeed,Height);
+   }
+  }
   oreProfilesEnabled=profile.cave.oreProfiles;
  // Optional platform adapter: reuse already planned giant anchors without
  // performing global layout work in every lightweight footprint engine.
@@ -254,13 +269,13 @@ public:
   sequence.run<Stage::Mountain>([&]{mountainEcology(x0,z0,raw,surfaces,ss);});
   sequence.run<Stage::RiparianDesert>([&]{riparianEcology(x0,z0,raw,surfaces,ss);desertEcology(x0,z0,raw,surfaces,ss);});
   sequence.run<Stage::CaveFalls>([&]{caveWaterfalls(x0,z0,raw);});
-  sequence.run<Stage::Grotto>([&]{stoneGrotto(x0,z0,raw);});
+  sequence.run<Stage::Grotto>([&]{if(stoneGrottoPlan)stoneGrottoPlan->write(cx,cz,raw);});
   sequence.run<Stage::IceFeatures>([&]{iceFeatures(x0,z0,raw,surfaces);});
   sequence.run<Stage::RiftCuts>([&]{cutClosedRifts(raw);});
   sequence.run<Stage::Snow>([&]{snowCover(x0,z0,raw,surfaces);});
   sequence.run<Stage::Landscape>([&]{landscapePass(x0,z0,raw,surfaces);});
   sequence.run<Stage::Flora>([&]{surfaceFlora(x0,z0,raw,surfaces);});
-  sequence.run<Stage::Lava>([&]{lavaFlows(x0,z0,raw,surfaces);});
+  sequence.run<Stage::Lava>([&]{if(lavaFlowPlan)lavaFlowPlan->write(cx,cz,raw,surfaces);});
   sequence.run<Stage::VariantSnow>([&]{variantSnowCover(x0,z0,raw,surfaces);});
   sequence.run<Stage::FinalOres>([&]{if(finalTerrainOres){cleanupSnowSupports(raw,surfaces);if(oreProfilesEnabled&&undergroundEcologyEnabled){if(vanillaOres)vanillaOreProfiles(x0,z0,raw,surfaces);else oreProfiles(x0,z0,raw,surfaces,oreRockField,oreHabitat);}}});
   sequence.run<Stage::CliffIce>([&]{glacierCliffSkin(x0,z0,raw,surfaces);});

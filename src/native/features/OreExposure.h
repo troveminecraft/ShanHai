@@ -1,5 +1,6 @@
 #pragma once
 #include "OreExposureTypes.h"
+#include "StoneGrotto.h"
 #include "../Noise.h"
 #include "../Surface.h"
 #include <span>
@@ -10,17 +11,18 @@ namespace nativegen::features {
 // an Engine. The source index and noise need only outlive this call.
 template<class Noise>
 class OreExposureView {
- GrottoColumns const& grottos;
+ GrottoColumns const* grottos;
  Noise const& landscape;
  struct ColumnRuns {std::span<GrottoRun const> values;int column=0;};
  ColumnRuns runs(int X,int Z)const{
+  if(!grottos)return {};
   int cx=int(std::floor(X/16.)),cz=int(std::floor(Z/16.));
-  auto it=grottos.find(key2(cx,cz));
-  if(it==grottos.end())return {};
+  auto it=grottos->find(key2(cx,cz));
+  if(it==grottos->end())return {};
   return {it->second,(Z-cz*16)*16+X-cx*16};
  }
 public:
- OreExposureView(GrottoColumns const& g,Noise const& n):grottos(g),landscape(n){}
+ OreExposureView(GrottoColumns const* g,Noise const& n):grottos(g),landscape(n){}
  bool grottoAir(int X,int y,int Z)const{
   auto list=runs(X,Z);
   for(auto const&r:list.values)if(r.column==list.column&&r.block==0&&y>=r.lo&&y<=r.hi)return true;
