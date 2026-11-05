@@ -19,10 +19,11 @@
 #include "features/CaveWaterfalls.h"
 #include "features/OreExposure.h"
 #include "features/TreeGround.h"
+#include "features/LegacyVegetation.h"
+#include "features/LegacyStructures.h"
 #include <chrono>
 #include <unordered_set>
 namespace nativegen {
-struct TreeRun{int16_t x,z,lo,n;uint8_t color;};
 struct CrownTier {double base,top,radius,dx,dz,phase;};
 struct Limb {double angle,base,reach,rise;bool bare;};
 struct Giant {
@@ -30,8 +31,6 @@ struct Giant {
  double radius=0,angle=0,lean=0,crownRadius=0,crownBase=0,aspect=1;
  std::vector<CrownTier> tiers;std::vector<Limb> limbs;std::vector<TreeRun> runs;
 };
-struct Structure {int x=0,z=0,type=-1;double e=0;};
-struct SmallTree {int x,z,h,type;double radius,ground;};
 class Engine {
  friend struct ForestEcologyTest;
  friend struct CanopyForestRegression;
@@ -200,20 +199,14 @@ public:
   for(int z=0;z<16;++z)for(int x=0;x<16;++x){auto s=field.surface(x0+x,z0+z);surfaces[z*16+x]=s;
    if(s.height>=-64&&s.height<=Height-65)raw[(z*16+x)*Height+s.height+64]=field.material(s,x0+x,s.height,z0+z);
   }
- auto put=[&](double X,double Y,double Z,int id){int x=int(std::floor(X))-x0,y=int(std::floor(Y)),z=int(std::floor(Z))-z0;if(x>=0&&x<16&&z>=0&&z<16&&y>=-64&&y<=Height-65){auto const&s=surfaces[z*16+x];if(y>s.height&&(y<=s.water||y<=s.lava))return;raw[(z*16+x)*Height+y+64]=uint8_t(id);}};
+ features::LegacyChunkWriter put{x0,z0,Height,raw,surfaces};
  auto ss=structures(x0,z0,16);auto ts=smallTrees(x0,z0,16,ss);auto gs=giants(x0,z0,16);
- for(auto const&t:ts){if(t.type!=5&&!forestTreeKept(t.x,t.z))continue;int x=t.x,z=t.z,h=t.h,type=t.type;double g=t.ground,r=t.radius;if(type==5){for(int y=1;y<=h;y++)put(x,g+y,z,18);continue;}constexpr int logs[5]={12,10,14,16,10},leaves[5]={13,11,15,17,11};put(x,g,z,3);double ry=type==0?h*.65:type==3?1.2:r*.8,cy=g+h;for(int dz=-int(std::ceil(r));dz<=int(std::ceil(r));dz++)for(int dx=-int(std::ceil(r));dx<=int(std::ceil(r));dx++)for(int dy=-int(std::ceil(ry));dy<=int(std::ceil(ry));dy++){double cr=type==0?r*(1-(dy+ry)/(2*ry))+.3:r;if((dx*dx+dz*dz)/(cr*cr)+(type==0?0:dy*dy/(ry*ry))<=1)put(x+dx,cy+dy,z+dz,leaves[type]);}for(int y=1;y<=h;y++)put(x,g+y,z,logs[type]);}
-
-  // Android native villages also reserve giant-tree anchors. Keep the existing
-  // server diff path unchanged unless its caller explicitly requests giants.
-  if(includeGiants){
-   constexpr int ids[19]={19,20,6,21,22,20,7,24,19,2,11,25,26,10,13,34,35,12,61};
-   for(auto&a:gs)if(forestTreeKept(a->x,a->z))model(*a);
-   for(bool leaves:{true,false})for(auto const&a:gs){if(!forestTreeKept(a->x,a->z))continue;for(auto const&r:a->runs){
-    if((r.color==14)!=leaves)continue;
-    for(int y=r.lo;y<r.lo+r.n;++y)put(a->x+r.x,y,a->z+r.z,ids[r.color]);
-   }}
-  }
+ auto keepTree=[&](int x,int z){return forestTreeKept(x,z);};
+ features::writeSmallTrees(ts,keepTree,put);
+ if(includeGiants){
+  features::prepareGiantModels(gs,keepTree,[&](Giant& tree){model(tree);});
+  features::writeFootprintGiants(gs,keepTree,put);
+ }
   naturalFeatures(x0,z0,put,ss,ts);largeBoulderFeatures(x0,z0,raw,surfaces);
   coniferEcology(x0,z0,raw,surfaces,ss,ts);broadleafForest(x0,z0,raw,surfaces);birchForest(x0,z0,raw,surfaces);
   jungleEcology(x0,z0,raw,surfaces);wetDryEcology(x0,z0,raw,surfaces);specialForests(x0,z0,raw,surfaces);cliffSideTrees(x0,z0,raw,surfaces);forestMushrooms(x0,z0,raw,surfaces);surfaceFlora(x0,z0,raw,surfaces,true);return raw;
@@ -234,16 +227,14 @@ public:
  if(glacierEcologyEnabled){bool icy=false;for(auto const&s:surfaces)icy|=s.glacier>.18;
   if(icy){refinedIceSpires(x0,z0,raw,surfaces);smallIceSpikes(x0,z0,raw,surfaces);}}
   });
- auto put=[&](double X,double Y,double Z,int id){int x=int(std::floor(X))-x0,y=int(std::floor(Y)),z=int(std::floor(Z))-z0;if(x>=0&&x<16&&z>=0&&z<16&&y>=-64&&y<=Height-65){auto const&s=surfaces[z*16+x];if(y>s.height&&(y<=s.water||y<=s.lava))return;raw[(z*16+x)*Height+y+64]=uint8_t(id);}};
+ features::LegacyChunkWriter put{x0,z0,Height,raw,surfaces};
  auto ss=structures(x0,z0,16);auto ts=smallTrees(x0,z0,16,ss);auto gs=giants(x0,z0,16);
+ auto keepTree=[&](int x,int z){return forestTreeKept(x,z);};
   sequence.run<Stage::LegacyFeatures>([&]{
- for(auto const&t:ts){if(t.type!=5&&!forestTreeKept(t.x,t.z))continue;int x=t.x,z=t.z,h=t.h,type=t.type;double g=t.ground,r=t.radius;if(type==5){for(int y=1;y<=h;y++)put(x,g+y,z,18);continue;}constexpr int logs[5]={12,10,14,16,10},leaves[5]={13,11,15,17,11};put(x,g,z,3);double ry=type==0?h*.65:type==3?1.2:r*.8,cy=g+h;for(int dz=-int(std::ceil(r));dz<=int(std::ceil(r));dz++)for(int dx=-int(std::ceil(r));dx<=int(std::ceil(r));dx++)for(int dy=-int(std::ceil(ry));dy<=int(std::ceil(ry));dy++){double cr=type==0?r*(1-(dy+ry)/(2*ry))+.3:r;if((dx*dx+dz*dz)/(cr*cr)+(type==0?0:dy*dy/(ry*ry))<=1)put(x+dx,cy+dy,z+dz,leaves[type]);}for(int y=1;y<=h;y++)put(x,g+y,z,logs[type]);}
- constexpr int boxIds[19]={19,20,6,21,22,20,7,24,19,2,11,25,26,10,13,34,35,12,61};
- auto box=[&](double x,double z,int base,double gy,double sx,double sy,double sz,int color){for(int zz=std::max(z0,int(std::ceil(z-sz/2)));zz<z+sz/2&&zz<z0+16;zz++)for(int xx=std::max(x0,int(std::ceil(x-sx/2)));xx<x+sx/2&&xx<x0+16;xx++)for(int yy=int(std::ceil(base+gy-sy/2));yy<base+gy+sy/2;yy++)put(xx,yy,zz,boxIds[color]);};
- auto house=[&](int x,int z,int w,int d,int h,int c=0,int roof=1){int base=field.base(x,z).height;box(x,z,base,.5,w,1,d,c);box(x-w/2.+.5,z,base,h/2.,1,h,d,c);box(x+w/2.-.5,z,base,h/2.,1,h,d,c);box(x,z+d/2.-.5,base,h/2.,w,h,1,c);box(x-(w+2)/4.,z-d/2.+.5,base,h/2.,(w-2)/2.,h,1,c);box(x+(w+2)/4.,z-d/2.+.5,base,h/2.,(w-2)/2.,h,1,c);box(x,z-d/2.+.5,base,h-1,w,2,1,c);box(x,z,base,h+.5,w+2,1,d+2,roof);};
-for(auto const&s:ss){if(field.surface(s.x,s.z,false).glacier>.15)continue;int x=s.x,z=s.z,g=field.base(x,z).height;if(s.type==0){int gx=int(std::floor(x/num(C.at("structure"),"grid"))),gz=int(std::floor(z/num(C.at("structure"),"grid"))),count=5+int(hash01(gx,gz,terrainSeed^131)*4);for(int i=0;i<count;i++){double a=double(i)/count*6.283185307179586;house(x+roundJS(std::cos(a)*24),z+roundJS(std::sin(a)*24),9,11,6);}}else if(s.type==1){house(x,z,23,23,9,2,3);box(x,z,g,11,15,3,15,3);box(x,z,g,14,7,3,7,2);}else if(s.type==2){house(x,z,19,21,8,4,5);box(x,z,g,10,13,3,15,4);}else if(s.type==3)house(x,z,9,9,4,6,6);else if(s.type==4){house(x,z,9,25,5,7,7);box(x,z,g,10,1,16,1,7);}else house(x,z,9,11,5,7,8);}
- for(auto&a:gs)if(forestTreeKept(a->x,a->z))model(*a);
- for(bool leaves:{true,false})for(auto const&a:gs)for(auto const&r:a->runs){if(!forestTreeKept(a->x,a->z))continue;if((r.color==14)!=leaves)continue;int x=a->x+r.x-x0,z=a->z+r.z-z0;if(x<0||x>=16||z<0||z>=16)continue;auto col=raw.data()+(z*16+x)*Height;auto const&s=surfaces[z*16+x];if(s.river==0)std::fill(col+r.lo+64,col+r.lo+r.n+64,uint8_t(boxIds[r.color]));else for(int y=r.lo;y<r.lo+r.n;++y)if(y<=s.height||y>s.water)col[y+64]=uint8_t(boxIds[r.color]);}
+   features::writeSmallTrees(ts,keepTree,put);
+   features::writeLegacyStructures(x0,z0,terrainSeed,ss,features::LegacyStructureView{field,[&]{return num(C.at("structure"),"grid");}},put);
+   features::prepareGiantModels(gs,keepTree,[&](Giant& tree){model(tree);});
+   features::writeTerrainGiants(gs,keepTree,put);
   });
   sequence.run<Stage::NaturalFeatures>([&]{naturalFeatures(x0,z0,put,ss,ts);largeBoulderFeatures(x0,z0,raw,surfaces);});
   sequence.run<Stage::Plains>([&]{plainsEcology(x0,z0,raw,surfaces,ss);});

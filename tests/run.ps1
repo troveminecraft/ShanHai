@@ -44,6 +44,7 @@ $cases = @(
     @{Name='structure_template_warmup'; Args=@((Join-Path $output 'template-fixtures'))},
     @{Name='tree_ground'; Args=@()},
     @{Name='structure_planning_height'; Args=@()},
+    @{Name='legacy_vegetation_writer'; Args=@()},
     @{Name='ore_exposure'; Args=@()},
     @{Name='cave_waterfalls'; Args=@()},
     @{Name='chunk_requests'; Args=@()},
