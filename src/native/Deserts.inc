@@ -48,7 +48,10 @@ DesertNode desertDetail(double wx,double wz){
  return {bl(a.sand,b.sand,c.sand,d.sand),bl(a.dune,b.dune,c.dune,d.dune),bl(a.crest,b.crest,c.crest,d.crest),bl(a.patch,b.patch,c.patch,d.patch)};
 }
 double desertHeight(double wx,double wz,double h){
- double w=desertWeight(wx,wz);if(w<=0||h<=36)return h;
+ return desertHeightAtWeight(wx,wz,h,desertWeight(wx,wz));
+}
+double desertHeightAtWeight(double wx,double wz,double h,double w){
+ if(w<=0||h<=36)return h;
  auto d=desertDetail(wx,wz);
  // Monotone compression with no elevation cap. Retain mountain rims and
  // their original drainage gradients; the broad transition shares this field.
@@ -61,7 +64,10 @@ double desertHeight(double wx,double wz,double h){
  return mix(elevationVariants?weight*.42:weight,h,target+d.sand*d.dune);
 }
 void desertClimate(Surface&s,int x,int z){
- s.desert=desertWeight(x,z)*(elevationVariants?1.:(1-smooth(150,225,landscapeAltitude(s.height))));
+ desertClimateAtWeight(s,x,z,desertWeight(x,z));
+}
+void desertClimateAtWeight(Surface&s,int x,int z,double weight){
+ s.desert=weight*(elevationVariants?1.:(1-smooth(150,225,landscapeAltitude(s.height))));
  if(s.desert<=0||s.stone>.01||s.volcanic>0||s.height<34){s.desert=0;return;}
  auto d=desertDetail(x,z);s.desertSand=d.sand;s.desertCrest=d.crest;s.desertPatch=d.patch;
  s.T=mix(s.desert,s.T,.77);s.H=mix(s.desert,s.H,.13);

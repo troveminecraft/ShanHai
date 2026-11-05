@@ -11,6 +11,8 @@
 #include "FiniteCaves.h"
 #include "CavernGroups.h"
 #include "RegionalPlans.h"
+#include "hydrology/WaterRegionPlanner.h"
+#include "regions/DesertRegions.h"
 #include "WaterfallLandform.h"
 #include "TerrainParameters.h"
 #include "hydrology/LakeMasks.h"

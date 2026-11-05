@@ -10,31 +10,37 @@ Field& naturalSamplingField(){
  if(!samplingField){samplingData=std::make_unique<J>(data);samplingData->erase("regionalGeneration");samplingField=std::make_unique<Field>(*samplingData);if(broadBasins)samplingField->streamingIdentity=streamingIdentity;}
  return *samplingField;
 }
-Surface regionalClimateSample(int x,int z){
- auto s=naturalSamplingField().base(x,z);s.height=int(std::floor(desertHeight(x,z,s.height)));
- if(!s.closedBasin)s.water=s.height<seaLevelValue?seaLevelValue:-32768;desertClimate(s,x,z);return s;
+Surface regionalClimateSample(int x,int z) {
+ auto s = naturalSamplingField().base(x,z);
+ double weight = desertWeight(x,z);
+ s.height = int(std::floor(desertHeightAtWeight(x,z,s.height,weight)));
+ if (!s.closedBasin) s.water = s.height < seaLevelValue ? seaLevelValue : -32768;
+ desertClimateAtWeight(s,x,z,weight);
+ return s;
 }
-struct DesertRegionPlan{bool valid;double x,z,rx,rz;};
-Cache<uint64_t,DesertRegionPlan> desertPlans{64};
-double streamingDesertWeight(double wx,double wz){
- if(!streamingRegions||!C.contains("deserts")||!C.at("deserts").value("enabled",false))return 0;
- double X=wx-32768,Z=wz-32768,weight=0;constexpr double grid=6144.;
- int gx=int(std::floor(X/grid)),gz=int(std::floor(Z/grid));
- for(int dz=-1;dz<=1;++dz)for(int dx=-1;dx<=1;++dx){int a=gx+dx,b=gz+dz;
-  auto plan=desertPlans.get(key2(a,b),[&]{auto saved=regional::get(streamingIdentity,"desert",a,b,[&]{
-   double cx=(a+.40+.20*hash01(a,b,terrainSeed^63201))*grid,cz=(b+.40+.20*hash01(a,b,terrainSeed^63203))*grid;
-   bool valid=hash01(a,b,terrainSeed^63205)<.45;auto center=naturalSamplingField().base(roundJS(cx)+32768,roundJS(cz)+32768);
-   valid&=(elevationVariants?naturalSamplingField().surfaceTemperature(center,roundJS(cx)+32768,roundJS(cz)+32768):center.T)>.48&&center.H<.66&&center.height>=(elevationVariants?seaLevelValue+8:44)&&center.height<=(elevationVariants?400:140);
-   // Keep an inland margin around a >100-chunk core. An invalid site does
-   // not generate a small substitute desert.
-   for(int zz=-3;zz<=3&&valid;++zz)for(int xx=-3;xx<=3&&valid;++xx){auto s=naturalSamplingField().base(roundJS(cx+xx*880)+32768,roundJS(cz+zz*880)+32768);valid&=s.height>(elevationVariants?seaLevelValue+4:36)&&s.stone<=.001&&s.volcanic<=0;}
-   return J{{"valid",valid},{"x",cx},{"z",cz},{"rx",1900.},{"rz",1850.}};
-  });return DesertRegionPlan{saved->at("valid"),saved->at("x"),saved->at("z"),saved->at("rx"),saved->at("rz")};});
-  if(!plan.valid)continue;
-  double px=(X-plan.x)/plan.rx,pz=(Z-plan.z)/plan.rz;
-  double distance=std::hypot(px,pz)+.055*desertNoise.at(X/450.,Z/450.);weight=std::max(weight,1-smooth(.72,1.25,distance));
- }
- for(auto const&r:regionalProtected)if(r.radius>=0)weight*=smooth(r.radius+100,r.radius+480,std::hypot(X-r.x,Z-r.z));
+regional::DesertRegions desertRegions;
+double streamingDesertWeight(double wx,double wz) {
+ if (!streamingRegions || !C.contains("deserts") || !C.at("deserts").value("enabled",false)) return 0;
+ double x = wx-32768, z = wz-32768;
+ auto resolve = [&](int gx,int gz) {
+  return regional::get(streamingIdentity,"desert",gx,gz,[&] {
+   auto centerAllowed = [&](int cx,int cz) {
+    auto& natural = naturalSamplingField();
+    auto center = natural.base(cx,cz);
+    double temperature = elevationVariants ? natural.surfaceTemperature(center,cx,cz) : center.T;
+    return temperature>.48 && center.H<.66 && center.height>=(elevationVariants?seaLevelValue+8:44) &&
+           center.height<=(elevationVariants?400:140);
+   };
+   auto inland = [&](int cx,int cz) {
+    auto s = naturalSamplingField().base(cx,cz);
+    return s.height>(elevationVariants?seaLevelValue+4:36) && s.stone<=.001 && s.volcanic<=0;
+   };
+   return regional::DesertRegions::build(gx,gz,terrainSeed,centerAllowed,inland);
+  });
+ };
+ double weight = desertRegions.weight(x,z,resolve,[&](double nx,double nz){return desertNoise.at(nx,nz);});
+ if (weight>0) for (auto const& r : regionalProtected) if (r.radius>=0)
+  weight *= smooth(r.radius+100,r.radius+480,std::hypot(x-r.x,z-r.z));
  return weight;
 }
 Cache<uint64_t,regional::Ground> waterSurveyNodes{16384};
@@ -48,64 +54,27 @@ std::shared_ptr<J const> regionalLakePlan(int a,int b){
  return regional::get(streamingIdentity,"lakes-v1",a,b,[&]{return regional::drainage(a,b,terrainSeed,[&](int x,int z){return waterSurvey(x,z);
  },true,seaLevelValue,generatedMaxYExclusive-1,true,true,landformRefresh,true,nullptr,true);});
 }
-std::shared_ptr<J const> regionalWaterPlan(int a,int b){
- auto algorithm=data.at("regionalGeneration").value("algorithm",std::string{});
- bool curved=algorithm!="regional-drainage-v1";
- return regional::get(streamingIdentity,profile.terrain.headwardWaterways?"water-v4":containedWaterways?"water-v3":landformRefresh?"water-v2":"water",a,b,[&]{
-  J lakes;
-  if(containedWaterways){
-   auto owned=regionalLakePlan(a,b);
-   lakes={{"owned",owned->at("lakes")},{"nearby",owned->at("lakes")}};
-   if(owned->contains("ground"))lakes["ground"]=owned->at("ground");
-   if(profile.surface.waterfallSources){
-    lakes["falls"]=J::array();int grid=int(num(C.at("cliffs"),"grid"));
-    for(int z=(b*regional::Core+32768)/grid;z<((b+1)*regional::Core+32768)/grid;++z)
-     for(int x=(a*regional::Core+32768)/grid;x<((a+1)*regional::Core+32768)/grid;++x){
-      auto cliff=patch(x,z);if(!cliff.valid)continue;
-      double span=profile.surface.wideWaterfallSources?cliff.warp+12:56;
-      lakes["falls"].push_back({roundJS(cliff.x+cliff.nx*span)-32768,roundJS(cliff.z+cliff.nz*span)-32768,
-                               roundJS(cliff.x-cliff.nx*span)-32768,roundJS(cliff.z-cliff.nz*span)-32768});
-     }
-   }
-  }
-  std::unordered_map<uint64_t,regional::Ground> routeSurvey;
-  auto build=[&]{return regional::drainage(a,b,terrainSeed,[&](int x,int z){
-  auto key=key2(x,z);if(containedWaterways)if(auto p=routeSurvey.find(key);p!=routeSurvey.end())return p->second;
-  auto ground=waterSurvey(x,z);
-  // Rerouting against an added lake reuses the same terrain samples. This
-  // cache is scoped to one bounded owner build and has a hard entry limit.
-  if(containedWaterways&&routeSurvey.size()<262144)routeSurvey.emplace(key,ground);return ground;
- },curved,seaLevelValue,generatedMaxYExclusive-1,algorithm=="regional-drainage-v3",profile.surface.riverBankSurvey,landformRefresh,profile.surface.uplandWaterways,containedWaterways?&lakes:nullptr,false,profile.terrain.headwardWaterways,profile.surface.riverBranches);};
-  auto plan=build();if(!containedWaterways)return plan;
-  // Lakes stay inside their owner's core. Resolve only owners touched by
-  // the planned wet corridor and bank halo; do not eagerly survey nine full
-  // lake regions for every new river region. Rerouting can add dependencies,
-  // but each of the eight neighbours is visited at most once.
-  std::map<std::pair<int,int>,std::shared_ptr<J const>> neighbours;
-  std::set<std::pair<int,int>> included;
-  for(int pass=0;pass<65;++pass){bool added=false;
-   for(int dz=-1;dz<=1;++dz)for(int dx=-1;dx<=1;++dx){int x=a+dx,z=b+dz;
-    if(!dx&&!dz)continue;bool touches=false;
-    for(auto const&s:plan.at("segments")){
-     touches|=std::min(double(s[0]),double(s[2]))-64<=(x+1)*regional::Core&&std::max(double(s[0]),double(s[2]))+64>=x*regional::Core&&
-              std::min(double(s[1]),double(s[3]))-64<=(z+1)*regional::Core&&std::max(double(s[1]),double(s[3]))+64>=z*regional::Core;
+std::shared_ptr<J const> regionalWaterPlan(int gx,int gz) {
+ auto algorithm = data.at("regionalGeneration").value("algorithm",std::string{});
+ regional::WaterRegionSettings cfg{terrainSeed,seaLevelValue,generatedMaxYExclusive-1,algorithm!="regional-drainage-v1",
+     algorithm=="regional-drainage-v3",profile.surface.riverBankSurvey,landformRefresh,profile.surface.uplandWaterways,
+     containedWaterways,profile.terrain.headwardWaterways,profile.surface.riverBranches};
+ return regional::get(streamingIdentity,cfg.cacheFamily(),gx,gz,[&] {
+  auto falls = [&] {
+   J rows=J::array();
+   if (!profile.surface.waterfallSources) return rows;
+   int grid=int(num(C.at("cliffs"),"grid"));
+   for(int z=(gz*regional::Core+32768)/grid;z<((gz+1)*regional::Core+32768)/grid;++z)
+    for(int x=(gx*regional::Core+32768)/grid;x<((gx+1)*regional::Core+32768)/grid;++x){
+     auto cliff=patch(x,z);if(!cliff.valid)continue;
+     double span=profile.surface.wideWaterfallSources?cliff.warp+12:56;
+     rows.push_back({roundJS(cliff.x+cliff.nx*span)-32768,roundJS(cliff.z+cliff.nz*span)-32768,
+                     roundJS(cliff.x-cliff.nx*span)-32768,roundJS(cliff.z-cliff.nz*span)-32768});
     }
-    if(!touches)continue;
-    auto&catalog=neighbours[{x,z}];if(!catalog)catalog=regionalLakePlan(x,z);
-    for(auto const&lake:catalog->at("lakes")){
-     std::pair<int,int> center{lake.at("center").at(0),lake.at("center").at(1)};
-     if(included.contains(center))continue;
-     int x0=INT_MAX,z0=INT_MAX,x1=INT_MIN,z1=INT_MIN;
-     for(auto const&r:lake.at("rows")){x0=std::min(x0,int(r[1]));x1=std::max(x1,int(r[2]));z0=std::min(z0,int(r[0]));z1=std::max(z1,int(r[0]));}
-     bool meets=false;for(auto const&s:plan.at("segments"))
-      meets|=std::min(double(s[0]),double(s[2]))-64<=x1&&std::max(double(s[0]),double(s[2]))+64>=x0&&
-             std::min(double(s[1]),double(s[3]))-64<=z1&&std::max(double(s[1]),double(s[3]))+64>=z0;
-     if(meets){included.insert(center);lakes["nearby"].push_back(lake);added=true;}
-    }
-   }
-   if(!added)return plan;plan=build();
-  }
-  return plan;
+   return rows;
+  };
+  return regional::buildWaterRegion(gx,gz,cfg,[&](int x,int z){return waterSurvey(x,z);},
+      [&](int x,int z){return regionalLakePlan(x,z);},falls);
  });
 }
 void ensureStreamingRegions(int wx,int wz){
@@ -154,14 +123,19 @@ void ensureStreamingRegions(int wx,int wz){
   for(auto&[key,ids]:riverBins)std::sort(ids.begin(),ids.end(),[&](size_t a,size_t b){auto const&A=riverSegments[a];auto const&B=riverSegments[b];return std::tie(A.ax,A.az,A.bx,A.bz,A.aw,A.bw,A.ar,A.br,A.runA,A.runB,A.main,A.waterfall)<std::tie(B.ax,B.az,B.bx,B.bz,B.aw,B.bw,B.ar,B.br,B.runA,B.runB,B.main,B.waterfall);});
  }
 }
+bool iceAtlasNeedsSort=true;
 void ensureStreamingIce(int wx,int wz){
  if(!streamingRegions||!snowUpdateEnabled)return;
  int gx=int(std::floor((wx-32768)/4608.)),gz=int(std::floor((wz-32768)/4608.));
  if(unboundedRegions&&preparedIce.size()>64&&!preparedIce.contains(key2(gx,gz))){preparedIce.clear();iceAtlas.clear();}
  for(int dz=-1;dz<=1;++dz)for(int dx=-1;dx<=1;++dx){int a=gx+dx,b=gz+dz;auto key=key2(a,b);if(preparedIce.contains(key))continue;
   auto saved=regional::get(streamingIdentity,"ice",a,b,[&]{auto r=iceRegion(a,b);return J{{"valid",r.valid},{"x",r.x},{"z",r.z},{"rx",r.rx},{"rz",r.rz}};});
-  if(saved->at("valid").get<bool>()){IceRegion r;r.valid=true;r.gx=a;r.gz=b;r.x=saved->at("x");r.z=saved->at("z");r.rx=saved->at("rx");r.rz=saved->at("rz");iceAtlas.push_back(r);}
+  if(saved->at("valid").get<bool>()){IceRegion r;r.valid=true;r.gx=a;r.gz=b;r.x=saved->at("x");r.z=saved->at("z");r.rx=saved->at("rx");r.rz=saved->at("rz");iceAtlas.push_back(r);iceAtlasNeedsSort=true;}
   preparedIce.insert(key);
  }
- std::sort(iceAtlas.begin(),iceAtlas.end(),[](auto const&a,auto const&b){return std::tie(a.gx,a.gz)<std::tie(b.gx,b.gz);});iceAtlasReady=true;
+ if(iceAtlasNeedsSort){
+  std::sort(iceAtlas.begin(),iceAtlas.end(),[](auto const&a,auto const&b){return std::tie(a.gx,a.gz)<std::tie(b.gx,b.gz);});
+  iceAtlasNeedsSort=false;
+ }
+ iceAtlasReady=true;
 }

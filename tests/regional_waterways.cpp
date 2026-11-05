@@ -40,11 +40,24 @@ int main(int argc,char**argv){std::string stage="geometry";try{
    for(auto const&v:s)assert(std::isfinite(v.get<double>()));
    assert(double(s[4])>=double(s[5])&&double(s[5])>=31);
    assert(double(s[6])>=.65&&double(s[7])>=.65&&double(s[6])<=8&&double(s[7])<=8);
-   assert(std::hypot(double(s[0])-double(s[2]),double(s[1])-double(s[3]))<=6.00001);
    assert(double(s[9])>=double(s[8]));
   }
+  size_t checkedSegments=0;
   for(auto const&r:plan.at("routes")){
-   size_t begin=r.at("firstSegment"),count=r.at("segmentCount");assert(count>0&&begin+count<=segments.size());
+   size_t begin=r.at("firstSegment"),count=r.at("segmentCount");assert(begin==checkedSegments&&count>0&&begin+count<=segments.size());
+   // Spline chords are at most six blocks. Surveyed side channels offset
+   // their parent's curve and reject every displaced chord over twelve.
+   bool branch=r.value("branch",false);
+   for(size_t i=begin;i<begin+count;++i){auto const&s=segments[i];
+    assert(std::hypot(double(s[0])-double(s[2]),double(s[1])-double(s[3]))<=(branch?12.:6.)+.00001);
+   }
+   if(branch){size_t parent=r.at("parentFirst"),end=r.at("parentLast");
+    assert(parent<=end&&end<begin);
+    auto const&first=segments[begin];auto const&last=segments[begin+count-1];
+    assert(first[0]==segments[parent][0]&&first[1]==segments[parent][1]&&first[4]==segments[parent][4]);
+    assert(last[2]==segments[end][2]&&last[3]==segments[end][3]&&last[5]==segments[end][5]);
+   }
+   checkedSegments+=count;
    for(size_t i=begin+1;i<begin+count;++i){auto const&a=segments[i-1];auto const&b=segments[i];assert(a[2]==b[0]&&a[3]==b[1]&&a[5]==b[4]&&a[7]==b[6]&&a[9]==b[8]);}
    if(r.at("receiver")=="river"){
     auto const&end=segments[begin+count-1];bool matched=false;
@@ -52,6 +65,7 @@ int main(int argc,char**argv){std::string stage="geometry";try{
     assert(matched);
    }
   }
+  assert(checkedSegments==segments.size());
  };
  check(graph);
  auto meander=riverCurve({{0,0},{64,0},{128,0},{192,0}}, {},true,123);

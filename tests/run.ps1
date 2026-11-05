@@ -47,6 +47,7 @@ $cases = @(
     @{Name='legacy_vegetation_writer'; Args=@()},
     @{Name='village_jigsaw'; Args=@()},
     @{Name='forest_mushroom_features'; Args=@()},
+    @{Name='regional_dependencies'; Args=@((Join-Path $output 'regional-dependencies'))},
     @{Name='sparse_recipe_geometry'; Args=@((Join-Path $output 'inputs/positive.json'))},
     @{Name='ore_exposure'; Args=@()},
     @{Name='cave_waterfalls'; Args=@()},

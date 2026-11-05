@@ -15,7 +15,15 @@
 namespace nativegen::regional {
 inline constexpr int Core=2048,Halo=512,Pitch=64,Count=(Core+Halo*2)/Pitch+1;
 struct Ground{int height;double humidity,temperature,stone,volcanic;bool closedBasin=false;int water=-32768;};
-template<class Sample> J drainage(int gx,int gz,uint32_t seed,Sample sample,bool curved=false,int seaLevel=31,int maxSurfaceY=319,bool meanders=false,bool confinedBanks=false,bool refresh=false,bool uplandWaterways=false,J const* resolvedLakes=nullptr,bool lakesOnly=false,bool headward=false,bool branches=false){
+// All four inputs outlive one synchronous drainage calculation. The owner
+// survey can be reused when a newly discovered neighbour requires rerouting.
+struct LakeRoutingInputs {
+ J const& owned;
+ J const& nearby;
+ std::vector<Ground> const& survey;
+ J const& falls;
+};
+template<class Sample> J drainage(int gx,int gz,uint32_t seed,Sample sample,bool curved=false,int seaLevel=31,int maxSurfaceY=319,bool meanders=false,bool confinedBanks=false,bool refresh=false,bool uplandWaterways=false,LakeRoutingInputs const* resolvedLakes=nullptr,bool lakesOnly=false,bool headward=false,bool branches=false){
  constexpr int N=Count,Total=N*N;
  int originX=gx*Core-Halo,originZ=gz*Core-Halo;
  std::array<Ground,Total> ground;
@@ -23,7 +31,7 @@ template<class Sample> J drainage(int gx,int gz,uint32_t seed,Sample sample,bool
  auto point=[&](int i){if(auto a=lakeAnchors.find(i);a!=lakeAnchors.end())return a->second;return std::pair{originX+(i%N)*Pitch,originZ+(i/N)*Pitch};};
  auto eligible=[](Ground const&s){return s.stone<=.001&&s.volcanic<=0;};
  for(int i=0;i<Total;++i){
-  if(resolvedLakes&&resolvedLakes->contains("ground")){auto const&s=resolvedLakes->at("ground").at(i);ground[i]={s[0],s[1],s[2],s[3],s[4],s[5],s[6]};}
+  if(resolvedLakes&&!resolvedLakes->survey.empty()){ground[i]=resolvedLakes->survey.at(i);}
   else {auto[x,z]=point(i);ground[i]=sample(x,z);}
  }
  J lakes=J::array(),segments=J::array();
@@ -79,10 +87,10 @@ template<class Sample> J drainage(int gx,int gz,uint32_t seed,Sample sample,bool
  }
  if(lakesOnly){J survey=J::array();for(auto const&s:ground)survey.push_back({s.height,s.humidity,s.temperature,s.stone,s.volcanic,s.closedBasin,s.water});return J{{"lakes",lakes},{"ground",survey}};}
  if(resolvedLakes){
-  lakes=resolvedLakes->at("owned");
+  lakes=resolvedLakes->owned;
   // Every owner sees the same immutable neighbouring basins before routing.
   // Use the actual surveyed low point, not a coarse point outside the lake.
-  for(auto const&lake:resolvedLakes->at("nearby")){
+  for(auto const&lake:resolvedLakes->nearby){
    int x=lake.at("center").at(0),z=lake.at("center").at(1);
    int ix=roundJS(double(x-originX)/Pitch),iz=roundJS(double(z-originZ)/Pitch);
    if(ix<1||iz<1||ix>=N-1||iz>=N-1)continue;
@@ -90,7 +98,7 @@ template<class Sample> J drainage(int gx,int gz,uint32_t seed,Sample sample,bool
   }
  }
  std::vector<std::pair<int,int>> fallEdges;std::set<int> fallSources;
- if(resolvedLakes&&resolvedLakes->contains("falls"))for(auto const&f:resolvedLakes->at("falls")){
+ if(resolvedLakes)for(auto const&f:resolvedLakes->falls){
   int ax=f[0],az=f[1],bx=f[2],bz=f[3];
   int ix=roundJS(double(ax-originX)/Pitch),iz=roundJS(double(az-originZ)/Pitch),jx=roundJS(double(bx-originX)/Pitch),jz=roundJS(double(bz-originZ)/Pitch);
   if(ix<1||iz<1||jx<1||jz<1||ix>=N-1||iz>=N-1||jx>=N-1||jz>=N-1)continue;
@@ -148,7 +156,7 @@ template<class Sample> J drainage(int gx,int gz,uint32_t seed,Sample sample,bool
   for(auto const&[fall,best]:upstream){fallSources.erase(fall);fallSources.insert(best.second);}
  }else for(auto i=order.rbegin();i!=order.rend();++i)if(parent[*i]>=0)flow[parent[*i]]+=flow[*i];
  if(curved){
-  auto result=curvedDrainage(gx,gz,seed,order,ground,parent,flow,distance,sink,point,sample,seaLevel,maxSurfaceY,meanders,confinedBanks,resolvedLakes?resolvedLakes->at("nearby"):lakes,uplandWaterways,resolvedLakes!=nullptr,&fallSources,headward,branches);
+  auto result=curvedDrainage(gx,gz,seed,order,ground,parent,flow,distance,sink,point,sample,seaLevel,maxSurfaceY,meanders,confinedBanks,resolvedLakes?resolvedLakes->nearby:lakes,uplandWaterways,resolvedLakes!=nullptr,&fallSources,headward,branches);
   result["region"]={gx,gz};result["lakes"]=lakes;result["samples"]=Total;return result;
  }
  std::vector<int> sources;
