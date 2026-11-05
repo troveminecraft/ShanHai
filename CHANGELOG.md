@@ -1,3 +1,13 @@
+## 0.4.4 — Unreleased
+
+Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.
+
+Village, scattered and extra structures share a single cache entry per candidate. Each plan receives its native start after the registry or audit takes ownership. Interrupted planning now releases pending population entries and borrowed registrations, including when fragment validation or registry insertion fails.
+
+The template loader tracks village, mansion and fossil readiness for the active world. Windows world opening warms village and fossil templates on the level thread. The same village site survey serves the native planner and the layout rules.
+
+Forest generators now use a separate tree-ground policy for reservations, glacier habitat, surface materials and support below snow. Each worker keeps its own 8,192-entry rooted-soil cache.
+
 ## 0.4.3 — Unreleased
 
 Targets Windows **1.26.51.01 / LL 26.51.9**, retaining terrain recipe **2.225**, frozen world recipes and save formats. The retained 26.20 client and BDS packages are unchanged.

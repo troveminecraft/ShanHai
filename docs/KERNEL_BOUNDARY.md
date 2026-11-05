@@ -1,6 +1,6 @@
 # Terrain kernel and world ownership
 
-The 0.4.1–0.4.3 refactors keep frozen recipe semantics, including the current 2.225 recipe. The runtime modules below separate ownership and selected algorithms; the remaining native structure planner still uses its existing synchronized host.
+The 0.4.1–0.4.4 refactors keep frozen recipe semantics, including the current 2.225 recipe. The runtime modules below separate ownership and selected algorithms. Native structure planning runs under the host's stage lock.
 
 `src/kernel/xmake.lua` builds the SDK-free `terrain-kernel` static library. BDS terrain, BDS structures, Windows LL and `native-worldgen-check` link it. `TerrainKernel.h` exposes values and operations; `src/native/Engine.h` and `Field.h` remain internal algorithm implementations. Direct implementation access in regression tests is intentional, to compare the compiled facade against the previous entry point.
 
@@ -25,7 +25,10 @@ Windows `client.cpp`, `Worldgen.cpp` and the structure adapter compile separatel
 | `native/features/SurfaceFlora.h` | Borrows a chunk, surfaces, noise and eligibility predicates. Real azaleas require decorated lush caves; footprint mode retains conservative reservations. |
 | `native/features/OreExposure.h` | Owns a worker-local 1,024-entry FIFO of immutable carve descriptions. Grotto intervals are stored by value. Air reconstruction reads descriptors and noise; cold-cache glacier geometry planning stays in the adapter. |
 | `native/features/CaveWaterfalls.h` | Borrows the chunk and ordered owner candidates. The read-only material callback handles cardinal neighbours; water columns and splash pools write only the owned buffer. |
+| `native/features/TreeGround.h` | Checks reservation and habitat at each query. For rooted trees a worker owns up to 8,192 soil decisions in FIFO order. The caller supplies rock and material sampling at the original coordinates. |
 | `runtime/StructurePlanState.h` | Owns village, scattered and extra plan maps. The host supplies live handles and retains its native lock. Ordered retirement, rejected-plan retention, temporary exchange and separate release phases share one contract. |
+| `runtime/StructureStartOwnership.h` | Transfers each prepared start to its audit or native owner before exposing its pointer. A failed transfer rolls back pending population anchors. The native feature cache retains its own mutex. |
+| `runtime/StructureTemplateWarmup.h` and `StructureTemplateSources.h` | Hold readiness for the active world and enumerate the selected groups' archives or names. The level thread loads them under the stage lock. World release clears readiness after work has drained. |
 | `runtime/NativeStructureRegistryState.h` | Owns one world's feature ownership tracker, borrowed registry bindings and private delegates. Separate release phases retain the native host's stage lock and destruction order. |
 | `runtime/StructureVegetationState.h` | Owns reservation snapshots, completion hints and two independent vegetation workers. Native footprint discovery happens in the host; the callback writes on the original caller thread. |
 | `runtime/StructurePopulationState.h` | Owns one world's ledger, borrowed native-handle queue, recovery coordinates and cursors. The host stage lock protects shared state; tick counters also depend on the single main-thread lifecycle. Durable claims remain in the existing persistence format. |
@@ -38,6 +41,8 @@ The extracted feature writers receive values, borrowed buffers and synchronous c
 
 Plan retirement checks villages, scattered plans and extras in that order. Null rejected entries are removed only when that individual map began retirement above 2,048 entries; live native handles remain borrowed. Temporary planning exchanges own separate value maps and restore them at the original host swap point, with an exception fallback for the plan maps. This does not add rollback for unrelated native writes or resource setup.
 
+Village and mansion readiness checks run before a candidate acquires a cache node. Scattered candidates acquire their node before initialization and bounds checks. Recursive lookups and ordinary rejections reuse that node. When a checkpoint, fragment rule or owner transfer throws, the exception propagates to the host. The cached result retains its diagnostic data and has an empty start pointer. Durable checkpoints follow the existing world policy. Village site selection and final layout both sample the same nine positions in row order. Windows warms village and fossil templates when a world opens. The mansion planner requires a warm mansion group, which the Windows startup sequence currently omits.
+
 Registry shutdown first drains structure tasks under the existing lifecycle. Extra plans are cleared before private delegates. Later, borrowed feature bindings are invalidated, only mod-owned native registry entries are removed, and the ownership tracker is cleared last. A removal exception leaves tracking intact, matching the existing retry state. The registry state neither acquires the stage lock nor invents a new scheduling policy; callers retain that responsibility.
 
 The request registry has a 4,096-entry bound. Admission to it precedes the existing calculator lease. Its producer rechecks the decoded cache, reads disk or generates, then publishes the decoded result before completing the shared future. Duplicate callers receive the same result or exception. Capacity waits and same-key waits are separate from generation time. Producers must not recursively request this registry or wait on an indirect request from another thread. Shutdown drains callers before clearing it.
@@ -47,6 +52,8 @@ Native structure writes remain protected by the existing stage lock. Prefill and
 The remaining work includes further extraction of legacy feature callbacks and native planner/template dependencies, scoped recovery for proven rollback-safe failures, and measured native scheduling/loading optimization. The shared planning Field, village templates and native starts require the existing stage lock. Removing it without replacing those shared mutable dependencies is unsafe. A static library or more translation units alone does not make runtime generation faster.
 
 ## Reproducible checks
+
+`structure_plan_entry` covers same-key reentry, invalid scattered geometry, native collisions, failed audit transfers and village survey bounds. `structure_template_warmup` covers archive visitation, failure and world reload. `tree_ground` exercises historical recipe thresholds, reservations, snow support, cache eviction and worker isolation.
 
 Run `tests/run.ps1` for the host suite. `kernel_facade`, `regional_plan_concurrency`, `world_tasks` and `terrain_session` cover owned recipe/Field lifetimes, context isolation, parallel deduplication, shutdown admission, two-worker queue draining and accepted cache-write completion. The static-lifetime regression also closes an already-drained owner after thread-local destructors have run; lease tracking uses a trivial thread-local head rather than a destructible container. These tests exercise the offline adapters and kernel.
 

@@ -1,6 +1,6 @@
 # Loading and crash diagnostics
 
-Version 0.4.3 records each Windows local-world session in a separate `mods/mountains&seas/diagnostics/sessions/` directory. The session header includes the mod version, game line, seed, world path, process ID, and start time. No player world is opened automatically and no diagnostics are uploaded.
+Version 0.4.4 records each Windows local-world session in a separate `mods/mountains&seas/diagnostics/sessions/` directory. The session header includes the mod version, game line, seed, world path, process ID, and start time.
 
 A background writer records a heartbeat every 500 ms, including active task spans, recently completed spans, OS thread IDs, parent span IDs, chunk coordinates, memory use, page faults, and process CPU time. It reads copied diagnostic data only; it never accesses Minecraft world objects. The main thread contributes a status snapshot once per second during the first three minutes, then once per five seconds. `statusAgeUs` shows when that snapshot stops advancing. Four rotating event files retain up to roughly 64 MiB per session. Capacity drops and write failures are counted; this is a bounded flight recorder, not an exhaustive trace of every native operation.
 
