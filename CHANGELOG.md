@@ -1,3 +1,13 @@
+## 0.4.5 — Unreleased
+
+Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.
+
+Nested native structure planning now restores the caller's height-map settings and cache when it returns or throws. Catalog, audit and teleport planning use their own Field's heights while they inspect a temporary world.
+
+Full terrain and structure vegetation checks share the original small-tree and cactus writer. Giant-tree writes apply each path's own water and lava rules. Legacy buildings read the terrain through a separate placement module.
+
+Stone grottoes and all four frozen lava-flow formats now have independent readers and writers. Grotto painting and ore exposure read the same intervals. Terrain workers in one world can share the decoded grotto index for the same recipe and generation height.
+
 ## 0.4.4 — Unreleased
 
 Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.
