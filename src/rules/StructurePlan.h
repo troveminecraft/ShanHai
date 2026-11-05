@@ -78,10 +78,26 @@ inline bool villageDecorBlocked(StructureBlueprintPiece const&p,std::span<Struct
   if(dx*dx+dz*dz<=VillageTreeMargin*VillageTreeMargin)return true;
  }return false;
 }
-template<class Sample> int villageSiteStyle(ChunkPosition anchor,Sample sample){
- auto center=sample(anchor.x*16,anchor.z*16);int style=villageStyle(center.biome),lo=INT_MAX,hi=-64;
- for(int z=-VillageSampleRadius;z<=VillageSampleRadius;z+=VillageSampleStep)for(int x=-VillageSampleRadius;x<=VillageSampleRadius;x+=VillageSampleStep){auto s=sample(anchor.x*16+x,anchor.z*16+z);if(!villageSurfaceAllowed(s,style))return -1;lo=std::min(lo,s.height);hi=std::max(hi,s.height);if(hi-lo>VillageMaxSlope)return -1;}
- return style;
+template<class Sample>
+bool villageSiteFits(ChunkPosition anchor, int style, Sample&& sample) {
+    int low = INT_MAX, high = -64;
+    for (int z = -VillageSampleRadius; z <= VillageSampleRadius; z += VillageSampleStep) {
+        for (int x = -VillageSampleRadius; x <= VillageSampleRadius; x += VillageSampleStep) {
+            auto surface = sample(anchor.x * 16 + x, anchor.z * 16 + z);
+            if (!villageSurfaceAllowed(surface, style))
+                return false;
+            low = std::min(low, surface.height);
+            high = std::max(high, surface.height);
+            if (high - low > VillageMaxSlope)
+                return false;
+        }
+    }
+    return true;
+}
+template<class Sample> int villageSiteStyle(ChunkPosition anchor, Sample sample) {
+    auto center = sample(anchor.x * 16, anchor.z * 16);
+    int style = villageStyle(center.biome);
+    return villageSiteFits(anchor, style, sample) ? style : -1;
 }
 // The sampler is immutable terrain, never the live world's half-built chunks.
 // One cache covers validation, origin fitting, road fitting and oasis planning.

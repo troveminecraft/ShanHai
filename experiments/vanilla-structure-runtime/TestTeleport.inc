@@ -192,7 +192,7 @@ void tickStructureTest(Level&level){
  auto&s=structureTest;if(!s.enabled||(s.complete&&s.biomesDone())||!s.error.empty()||interactionAuditActive||atlasCatalog.active)return;
  bool human=false;level.forEachPlayer([&](Player&p){human|=!p.isSimulated();return true;});s.paused=human;if(human)return;
  try{
-  auto dim=level.getOrCreateDimension(0).lock();if(!dim||!villageTemplatesReady)return;
+  auto dim=level.getOrCreateDimension(0).lock();if(!dim||!structureSession.templates.ready(TemplateGroup::Village))return;
   std::unique_lock guard(stageMutex,std::try_to_lock);if(!guard.owns_lock())return;
   if(!s.started){s.terrain=std::make_unique<terrain_kernel::Field>(input, kernelContext);s.delegate=std::make_unique<TerrainVillageFeature>(structureSeed(*dim),dim->getBiomeRegistry());s.started=true;}
   bool changed=false;

@@ -13,6 +13,7 @@ template<class Handle> class StructureCacheOwnership {
     inline static thread_local Handle collecting{};
 public:
     void insert(Handle h) { std::lock_guard lock(mutex); owned.insert(h); }
+    void erase(Handle h) { std::lock_guard lock(mutex); owned.erase(h); }
     bool contains(Handle h) const { std::lock_guard lock(mutex); return owned.contains(h); }
     void clear() { std::lock_guard lock(mutex); owned.clear(); }
     std::vector<Handle> snapshot() const { std::lock_guard lock(mutex); return {owned.begin(),owned.end()}; }

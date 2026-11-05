@@ -279,56 +279,8 @@ void citySurfaceEcology(BlockSource &blocks, BoundingBox const &clip, StructureS
         [](auto const &s, int x, int y, int z) { return field->material(s, x + 32768, y, z + 32768); }, env);
 }
 
-// No dark-forest habitat exists in the current terrain catalog.
+// Keep the native mansion gate in step with the shared dark-forest catalog.
 constexpr bool mansionHabitatAvailable = worldgen_rules::MansionHabitatAvailable;
-bool mansionTemplatesReady = false;
-void warmMansionTemplates(Level &level) {
-    if (!mansionHabitatAvailable || mansionTemplatesReady ||
-        bedrock_compat::levelName(level.getLevelData()) != activeWorld)
-        return;
-    std::lock_guard guard(stageMutex);
-    if (mansionTemplatesReady)
-        return;
-    auto began = std::chrono::steady_clock::now();
-    // This version's archive index contains fixed 256-byte filename records.
-    // Loading on the level thread lets native legacy-NBT upgrades finish before
-    // a generation worker selects a previously unused mansion room.
-    std::ifstream f(vanillaFolder() / "__brarchive/structures/mansion.brarchive", std::ios::binary);
-    std::string bytes((std::istreambuf_iterator<char>(f)), {});
-    uint32_t count = 0;
-    if (bytes.size() < 16)
-        throw std::runtime_error("Mansion archive index unavailable");
-    std::memcpy(&count, bytes.data() + 8, 4);
-    if (count == 0 || count > 256 || bytes.size() != 16 + size_t(count) * 256)
-        throw std::runtime_error("Mansion archive index version mismatch");
-    auto manager = level.getStructureManager();
-    J names = J::array();
-    for (uint32_t i = 0; i < count; ++i) {
-        auto offset = 16 + size_t(i) * 256;
-        auto len = uint8_t(bytes[offset]);
-        if (len == 0 || len >= 128)
-            throw std::runtime_error("Mansion archive name invalid");
-        std::string name(bytes.data() + offset + 1, len);
-        if (!name.ends_with(".nbt") ||
-            name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.") !=
-                std::string::npos)
-            throw std::runtime_error("Mansion archive entry invalid");
-        name = "mansion/" + name.substr(0, name.size() - 4);
-        auto size = manager->getOrCreateLegacy(name).rawSize();
-        if (size.x <= 0 || size.y <= 0 || size.z <= 0)
-            throw std::runtime_error("Mansion native template missing: " + name);
-        names.push_back(name);
-    }
-    mansionTemplatesReady = true;
-    std::ofstream(folder / "mansion-template-warmup.json")
-        << J{{"world", activeWorld},
-             {"count", count},
-             {"names", names},
-             {"ms",
-              std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count()},
-             {"terrainChunksGenerated", 0}}
-               .dump(2);
-}
 // Keep native mansion room layouts/templates while binding the origin to our
 // immutable terrain field, without asking the vanilla start to preview terrain.
 #ifdef SHANHAI_MC_26_51
@@ -573,11 +525,7 @@ TerrainExtraFeature &registeredExtra(Dimension &d, int type) {
         return *it->second;
     auto &entries = *bedrock_compat::generator(d)->mStructureFeatureRegistry->mStructureFeatures;
     auto f = std::make_unique<TerrainExtraFeature>(structureSeed(d), type);
-    auto *ptr = f.get();
-    extraFeatureRecords.emplace(type, ptr);
-    ownedNativeFeatures.insert(ptr);
-    entries.push_back(std::move(f));
-    return *ptr;
+    return structureSession.nativeRegistry.registerExtra(type, entries, std::move(f));
 }
 bool fitSharedExtra(StructureStart &start, ExtraPlan &result, int type, ChunkPos cp, uint seed) {
     worldgen_rules::ExtraBlueprint blueprint{type, {cp.x, cp.z}, sharedBox(*start.boundingBox), {}};
@@ -658,26 +606,18 @@ bool fitSharedExtra(StructureStart &start, ExtraPlan &result, int type, ChunkPos
     }
     return true;
 }
-ExtraPlan &extraPlan(Dimension &d, int type, ChunkPos cp) {
-    if (type == 7 && (!mansionHabitatAvailable || !mansionTemplatesReady)) {
-        static ExtraPlan pending;
-        return pending;
-    }
-    auto key = std::tuple{type, cp.x, cp.z};
-    if (auto it = extraPlans.find(key); it != extraPlans.end())
-        return it->second;
-    auto &r = extraPlans[key];
+void prepareExtraPlan(Dimension &d, int type, ChunkPos cp, ExtraPlan &r) {
     auto *s = extraSpec(type);
     if (!s)
-        return r;
+        return;
     int wx = cp.x * 16, wz = cp.z * 16;
     if (!structureBoxInside(wx - s->radius * 16, wz - s->radius * 16, wx + s->radius * 16,
                             wz + s->radius * 16))
-        return r;
+        return;
     auto surf = field->surface(wx + 32768, wz + 32768);
     if (!structureIncluded(extraNames[type]) ||
         !worldgen_rules::extraAnchorAllowed(type, surf, mansionHabitatAvailable))
-        return r;
+        return;
     if (type == 0) {
         // Do not let outposts occupy village sites, independent of load order.
         uint seed = structureSeed(d);
@@ -685,18 +625,18 @@ ExtraPlan &extraPlan(Dimension &d, int type, ChunkPos cp) {
             for (int x = villageCell(cp.x - 20); x <= villageCell(cp.x + 20); ++x) {
                 auto c = villageCandidate(x, z, seed);
                 if (std::abs(c.x - cp.x) <= 20 && std::abs(c.z - cp.z) <= 20 && villagePlan(d, c, seed).start)
-                    return r;
+                    return;
             }
     }
     auto began = std::chrono::steady_clock::now();
     auto start = createExtra(d, type, cp);
     if (!start || !start->isValid())
-        return r;
+        return;
     bool unified = worldgen_rules::sharedStructurePlan(
         input.at("config").value("sharedRules", J::object()).value("revision", std::string{}));
     if (unified) {
         if (!fitSharedExtra(*start, r, type, cp, structureSeed(d)))
-            return r;
+            return;
     } else {
         if (type == 1 || type == 2 || type == 4 || type == 5 || type == 7 || type == 10) {
             auto b = *start->boundingBox;
@@ -705,14 +645,14 @@ ExtraPlan &extraPlan(Dimension &d, int type, ChunkPos cp) {
                 for (int x = b.min.x; x <= b.max.x; x += 3) {
                     auto t = field->surface(x + 32768, z + 32768);
                     if (!worldgen_rules::extraFootprintAllowed(type, t))
-                        return r;
+                        return;
                     lo = std::min(lo, t.height);
                     hi = std::max(hi, t.height);
                     if (hi - lo > worldgen_rules::extraMaxSlope(type))
-                        return r;
+                        return;
                 }
             if (type == 5 && hi > 6)
-                return r;
+                return;
             r.floor = (lo + hi) / 2 + 1;
             if (type == 1) {
                 b.min.y = r.floor - 4;
@@ -773,12 +713,12 @@ ExtraPlan &extraPlan(Dimension &d, int type, ChunkPos cp) {
                         auto t = field->surface(x + 32768, z + 32768);
                         if (t.water >= t.height || t.river || t.lake || t.volcanic > .01 ||
                             t.iceHabitat > .01 || villageStyle(t.biome) < 0)
-                            return r;
+                            return;
                         lo = std::min(lo, t.height);
                         hi = std::max(hi, t.height);
                     }
                 if (hi - lo > 4)
-                    return r;
+                    return;
                 // Field heights identify the top solid soil block. Native template
                 // local Y=0 is the first structure layer ABOVE it, including cage fences.
                 int ground = (lo + hi) / 2;
@@ -802,12 +742,12 @@ ExtraPlan &extraPlan(Dimension &d, int type, ChunkPos cp) {
                         auto t = field->surface(x + 32768, z + 32768);
                         if (t.ocean < .5 || t.water < 30 || t.height > 25 || t.height < -40 || t.lake ||
                             t.river || t.iceHabitat > .01)
-                            return r;
+                            return;
                         lo = std::min(lo, t.height);
                         hi = std::max(hi, t.height);
                     }
                 if (hi - lo > 3)
-                    return r;
+                    return;
                 p.mPosition->y = lo;
                 p.mTemplatePosition->y = lo;
                 p._setBoundingBoxFromTemplate();
@@ -819,13 +759,13 @@ ExtraPlan &extraPlan(Dimension &d, int type, ChunkPos cp) {
         if (b.min.y < -58 || b.max.y > (field->generationHeight()-74) || (underground && b.max.y > surf.height - 10) ||
             b.min.x < wx - s->radius * 16 || b.max.x > wx + s->radius * 16 || b.min.z < wz - s->radius * 16 ||
             b.max.z > wz + s->radius * 16)
-            return r;
+            return;
         for (int z = b.min.z; z <= b.max.z; z += 16)
             for (int x = b.min.x; x <= b.max.x; x += 16) {
                 auto t = field->surface(x + 32768, z + 32768);
                 if ((underground && t.height < b.max.y + 8) ||
                     (!extraMarine(type) && type != 4 && t.ocean > .1) || t.volcanic > .01)
-                    return r;
+                    return;
             }
     } // legacy saved recipes
     auto b = *start->boundingBox;
@@ -839,7 +779,7 @@ ExtraPlan &extraPlan(Dimension &d, int type, ChunkPos cp) {
                 auto &v = villagePlan(d, c, seed);
                 if (v.start &&
                     worldgen_rules::villageSurfaceConflict(sharedBox(b), sharedBox(*v.start->boundingBox)))
-                    return r;
+                    return;
             }
     }
     r.diagnostics = {
@@ -884,19 +824,19 @@ ExtraPlan &extraPlan(Dimension &d, int type, ChunkPos cp) {
     if (r.diagnostics.contains("templates"))
         checkpoint["templates"] = r.diagnostics.at("templates");
     checkpointStructure(*start, std::string(extraNames[type]), std::move(checkpoint));
-    r.start = start.get();
-    if (auditPlanningStarts) {
-        auditPlanningStarts->push_back(std::move(start));
-        return r;
+    terrain_runtime::publishPlannedStart(r, start, auditPlanningStarts, [&](auto &owner) {
+        terrain_runtime::storeNativeStart(registeredExtra(d, type), cp, owner);
+    });
+}
+
+ExtraPlan &extraPlan(Dimension &d, int type, ChunkPos cp) {
+    if (type == 7 && (!mansionHabitatAvailable || !structureSession.templates.ready(TemplateGroup::Mansion))) {
+        static ExtraPlan pending;
+        return pending;
     }
-    auto &record = registeredExtra(d, type);
-    std::unique_lock lock(*record.mCacheMutex);
-    if (record.mCachedStructures->contains(cp)) {
-        r.start = nullptr;
-        throw std::runtime_error("Native structure cache owner collision");
-    }
-    record.mCachedStructures->emplace(cp, std::move(start));
-    return r;
+    return structureSession.planning.planExtra({type, cp.x, cp.z}, [&](ExtraPlan &plan) {
+        prepareExtraPlan(d, type, cp, plan);
+    });
 }
 std::vector<std::pair<int, ChunkPos>> nearbyExtra(ChunkPos cp, uint seed,int plantPadding=0) {
     std::vector<std::pair<int, ChunkPos>> out;

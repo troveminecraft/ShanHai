@@ -148,11 +148,11 @@ LL_TYPE_INSTANCE_HOOK(StructurePrefill, ll::memory::HookPriority::Normal, LevelC
                 for(auto c:vc){
                     auto& p=villagePlan(dim,c,seed);
                     // "Templates not ready" is transient, not a negative plan.
-                    if(villageTemplatesReady)save(std::array{-2,c.x,c.z},p.start);
+                    if(structureSession.templates.ready(TemplateGroup::Village))save(std::array{-2,c.x,c.z},p.start);
                 }
                 for(auto c:sc)save(std::array{-1,c.x,c.z},autoBlueprint(dim,c,seed).start,true);
                 for(auto [type,c]:ec){auto& p=extraPlan(dim,type,c);
-                    if(type!=7||(mansionHabitatAvailable&&mansionTemplatesReady))save(std::array{type,c.x,c.z},p.start);}
+                    if(type!=7||(mansionHabitatAvailable&&structureSession.templates.ready(TemplateGroup::Mansion)))save(std::array{type,c.x,c.z},p.start);}
             }
         }
         // Underground/native starts can have no plant reservation at all.

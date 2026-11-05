@@ -9,7 +9,6 @@ std::set<std::tuple<int,int,std::string>> rejectedFossils;
 std::deque<std::tuple<int,int,std::string>> rejectedFossilOrder;
 std::set<std::tuple<int,int,std::string,int,int>> recentFossilFragments;
 std::deque<std::tuple<int,int,std::string,int,int>> recentFossilFragmentOrder;
-bool fossilTemplatesReady=false;
 std::atomic_uint64_t fossilPlanCalls=0,fossilPlanNanos=0,fossilFragments=0,fossilFragmentNanos=0,fossilSavedSkips=0;
 std::atomic_uint64_t fossilFlushCalls=0,fossilFlushNanos=0;
 uint64_t fossilHash(std::string const&text){return fossil_journal::checksum(text);}
@@ -35,13 +34,6 @@ void initializeFossilJournal(){
   std::filesystem::resize_file(path,end);
  }
 }
-void warmFossilTemplates(Level&level){
- if(fossilTemplatesReady||!smallFeaturesEnabled||bedrock_compat::levelName(level.getLevelData())!=activeWorld)return;
- std::lock_guard guard(stageMutex);if(fossilTemplatesReady)return;auto t=std::chrono::steady_clock::now();J names=J::array();
- // Same eight server-owned skull/spine models used by FossilFeature.
- for(auto type:{"skull","spine"})for(int i=1;i<=4;++i){auto name="fossils/fossil_"+std::string(type)+"_0"+std::to_string(i);auto s=level.getStructureManager()->getOrCreateLegacy(name).rawSize();if(s.x<=0||s.y<=0||s.z<=0)throw std::runtime_error("Missing native fossil template: "+name);names.push_back(name);}
- fossilTemplatesReady=true;std::ofstream(folder/"fossil-template-warmup.json")<<J{{"count",names.size()},{"names",names},{"ms",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t).count()}}.dump(2);
-}
 // Fossil placement must not use a tree canopy/live decorated neighbour to
 // choose its height or decide empty corners. These bounded queries consult
 // the existing seeded terrain; they never generate neighbouring chunks.
@@ -63,7 +55,7 @@ LL_STATIC_HOOK(FossilCorners,ll::memory::HookPriority::Normal,&FossilFeature::_c
 bool fossilPotential(ChunkPos cp,uint seed){return smallFeaturesEnabled&&worldgen_rules::fossilNeighbourPotential({cp.x,cp.z},seed);}
 void rejectFossil(std::tuple<int,int,std::string> const&key){if(rejectedFossils.emplace(key).second){rejectedFossilOrder.push_back(key);if(rejectedFossilOrder.size()>4096){rejectedFossils.erase(rejectedFossilOrder.front());rejectedFossilOrder.pop_front();}}}
 FrozenFossil* frozenFossil(Dimension&d,BlockSource&blocks,ChunkPos anchor,uint seed,std::string const&kind,std::vector<BoundingBox> const&occupied){
- auto key=std::tuple{anchor.x,anchor.z,kind};if(auto it=frozenFossils.find(key);it!=frozenFossils.end())return &it->second;if(rejectedFossils.contains(key)||!fossilTemplatesReady)return nullptr;
+ auto key=std::tuple{anchor.x,anchor.z,kind};if(auto it=frozenFossils.find(key);it!=frozenFossils.end())return &it->second;if(rejectedFossils.contains(key)||!structureSession.templates.ready(TemplateGroup::Fossil))return nullptr;
  FrozenFossil plan;plan.anchor=anchor;plan.kind=kind;
  if(auto it=fossilJournalRows.find(key);it!=fossilJournalRows.end()){
   auto const&r=it->second;if(r.at("seed")!=seed)throw std::runtime_error("Fossil journal world seed mismatch");plan.bounds=boxFromJson(r.at("box"));auto pos=r.at("origin");plan.origin={pos[0].get<int>(),pos[1].get<int>(),pos[2].get<int>()};
@@ -96,7 +88,7 @@ FrozenFossil* frozenFossil(Dimension&d,BlockSource&blocks,ChunkPos anchor,uint s
  durableFossilAppend(record);fossilJournalRows.emplace(key,record);return &frozenFossils.emplace(key,std::move(plan)).first->second;
 }
 void placeFrozenFossils(Dimension&d,BlockSource&blocks,ChunkPos cp,uint seed,std::vector<BoundingBox>&occupied){
- if(!fossilTemplatesReady)return;
+ if(!structureSession.templates.ready(TemplateGroup::Fossil))return;
  for(int z=cp.z-1;z<=cp.z+1;++z)for(int x=cp.x-1;x<=cp.x+1;++x){ChunkPos anchor{x,z};if(!structureChunkInside(x,z)||!worldgen_rules::fossilCandidate({x,z},seed))continue;
   for(auto kind:{"deepslate_diamond_fossil","fossil"}){auto*plan=frozenFossil(d,blocks,anchor,seed,kind,occupied);if(!plan)continue;occupied.push_back(plan->bounds);auto t=std::chrono::steady_clock::now();unsigned writes=0;
    auto fragment=std::tuple{x,z,std::string(kind),cp.x,cp.z};if(!recentFossilFragments.emplace(fragment).second)continue;recentFossilFragmentOrder.push_back(fragment);if(recentFossilFragmentOrder.size()>4096){recentFossilFragments.erase(recentFossilFragmentOrder.front());recentFossilFragmentOrder.pop_front();}

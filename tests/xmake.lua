@@ -341,6 +341,13 @@ target("ore_exposure")
     add_files("ore_exposure.cpp")
 target_end()
 
+for _, name in ipairs({"structure_plan_entry", "structure_template_warmup"}) do
+    target(name)
+        set_kind("binary")
+        add_files(name .. ".cpp")
+    target_end()
+end
+
 target("tree_ground")
     set_kind("binary")
     add_packages("nlohmann_json")

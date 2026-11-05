@@ -12,11 +12,7 @@ TerrainVillageFeature &registeredVillage(Dimension &d) {
         return *villageFeatureRecord;
     auto &entries = *bedrock_compat::generator(d)->mStructureFeatureRegistry->mStructureFeatures;
     auto v = std::make_unique<TerrainVillageFeature>(structureSeed(d), d.getBiomeRegistry());
-    auto *ptr = v.get();
-    villageFeatureRecord = ptr;
-    ownedNativeFeatures.insert(ptr);
-    entries.push_back(std::move(v));
-    return *ptr;
+    return structureSession.nativeRegistry.registerFeature(entries, villageFeatureRecord, std::move(v));
 }
 std::unordered_map<StructureStart *, std::vector<VillageSpawn>> villageSpawns;
 bool villageActorChunk(StructureStart *start, BoundingBox const &clip) {
@@ -27,59 +23,6 @@ bool villageActorChunk(StructureStart *start, BoundingBox const &clip) {
            });
 }
 std::vector<std::pair<int, int>> villagePopulationPlans;
-bool villageTemplatesReady = false;
-void warmVillageTemplates(Level &level) {
-    if (villageTemplatesReady || bedrock_compat::levelName(level.getLevelData()) != activeWorld)
-        return;
-    std::lock_guard guard(stageMutex);
-    if (villageTemplatesReady)
-        return;
-    auto began = std::chrono::steady_clock::now();
-    J names = J::array();
-    auto root = vanillaFolder() / "__brarchive/structures/village";
-    auto manager = level.getStructureManager();
-    for (auto const &entry : std::filesystem::recursive_directory_iterator(root)) {
-        if (!entry.is_regular_file() || entry.path().extension() != ".brarchive")
-            continue;
-        std::ifstream f(entry.path(), std::ios::binary);
-        std::string bytes((std::istreambuf_iterator<char>(f)), {});
-        uint32_t count = 0;
-        if (bytes.size() < 16)
-            throw std::runtime_error("Village archive unavailable");
-        std::memcpy(&count, bytes.data() + 8, 4);
-        if (count > 512 || bytes.size() != 16 + size_t(count) * 256)
-            throw std::runtime_error("Village archive index mismatch");
-        auto prefix =
-            entry.path().lexically_relative(root.parent_path()).replace_extension().generic_string();
-        for (uint32_t i = 0; i < count; ++i) {
-            auto offset = 16 + size_t(i) * 256;
-            auto len = uint8_t(bytes[offset]);
-            if (len == 0 || len >= 128)
-                throw std::runtime_error("Village archive name invalid");
-            std::string name(bytes.data() + offset + 1, len);
-            if (!name.ends_with(".nbt"))
-                continue;
-            if (name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.") !=
-                std::string::npos)
-                throw std::runtime_error("Village archive entry invalid");
-            name = prefix + "/" + name.substr(0, name.size() - 4);
-            auto size = manager->getOrCreateLegacy(name).rawSize();
-            if (size.x <= 0 || size.y <= 0 || size.z <= 0)
-                throw std::runtime_error("Village template missing: " + name);
-            names.push_back(name);
-        }
-    }
-    if (names.empty())
-        throw std::runtime_error("Village native templates missing");
-    villageTemplatesReady = true;
-    std::ofstream(folder / "village-template-warmup.json")
-        << J{{"world", activeWorld},
-             {"count", names.size()},
-             {"names", names},
-             {"ms",
-              std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count()}}
-               .dump(2);
-}
 thread_local VillagePlan const *capturedVillageGround = nullptr;
 void placeVillageDecor(BlockSource &, ChunkPos, VillagePlan &, uint);
 auto& villages = structureSession.planning.villages();
@@ -200,43 +143,21 @@ bool buildSharedVillage(StructureStart &start, VillagePlan &result, ChunkPos cp,
                           {"surfaceQueries", stats.surfaceQueries}};
     return true;
 }
-VillagePlan &villagePlan(Dimension &d, ChunkPos cp, uint seed) {
-    if (!structureIncluded("village") || !villageTemplatesReady) {
-        static VillagePlan pending;
-        return pending;
-    }
-    auto key = std::pair{cp.x, cp.z};
-    if (auto it = villages.find(key); it != villages.end())
-        return it->second;
-    auto &result = villages[key];
+void prepareVillagePlan(Dimension &d, ChunkPos cp, uint seed, VillagePlan &result) {
     int wx = cp.x * 16, wz = cp.z * 16;
     if (!structureBoxInside(wx-villageReach(), wz-villageReach(), wx+villageReach(), wz+villageReach()))
-        return result;
-    auto fit = [](auto const &s) {
-        return worldgen_rules::villageSurfaceAllowed(s, worldgen_rules::villageStyle(s.biome));
-    };
-    auto center = field->surface(wx + 32768, wz + 32768, false);
-    if (!fit(center))
-        return result;
-    int lo = INT_MAX, hi = -64;
-    // Cheap centre screen only. The old 193x193 square rejected villages for
-    // slopes/biomes they never occupied; every actual native piece is checked
-    // below before registration, including roads and houses.
-    for (int z = -32; z <= 32; z += 32)
-        for (int x = -32; x <= 32; x += 32) {
-            auto s = field->surface(wx + x + 32768, wz + z + 32768, false);
-            if (!fit(s) || villageStyle(s.biome) != villageStyle(center.biome))
-                return result;
-            lo = std::min(lo, s.height);
-            hi = std::max(hi, s.height);
-            if (hi - lo > 10)
-                return result;
-        }
+        return;
+    auto sample = [](int x, int z) { return field->surface(x + 32768, z + 32768, false); };
+    auto center = sample(wx, wz);
+    int style = worldgen_rules::villageStyle(center.biome);
+    if (!worldgen_rules::villageSurfaceAllowed(center, style) ||
+        !worldgen_rules::villageSiteFits({cp.x, cp.z}, style, sample))
+        return;
     bool ordered=input.at("config").value("orderedVillages",0)>=1;
-    if(ordered&&!worldgen_rules::villageTownOwner({cp.x,cp.z},seed,villageSpacing(),[&](int x,int z){auto c=villageCandidate(x,z,seed);return worldgen_rules::ChunkPosition{c.x,c.z};},[](int x,int z){return field->surface(x+32768,z+32768, false);})){result.diagnostics["layoutRejection"]="neighbouring-town";return result;}
+    if(ordered&&!worldgen_rules::villageTownOwner({cp.x,cp.z},seed,villageSpacing(),[&](int x,int z){auto c=villageCandidate(x,z,seed);return worldgen_rules::ChunkPosition{c.x,c.z};},[](int x,int z){return field->surface(x+32768,z+32768, false);})){result.diagnostics["layoutRejection"]="neighbouring-town";return;}
     auto biome = d.getBiomeRegistry().lookupByName(villageBiome(center.biome));
     if (!biome)
-        return result;
+        return;
     FixedBiomeSource bs(*biome);
     VillageFeature f(seed, 32, 8, d.getBiomeRegistry());
     Random rng(seed, true);
@@ -256,7 +177,7 @@ VillagePlan &villagePlan(Dimension &d, ChunkPos cp, uint seed) {
     struct FactoryReset{~FactoryReset(){villagePieceFactory=nullptr;}}factoryReset;
     auto start = f.createStructureStart(d, bs, rng, cp, provider);
     if (!start || !start->isValid())
-        return result;
+        return;
     if (input.at("config").value("sharedRules", J::object()).value("villageSizeClasses", false)) {
         int baseline = 0;
         for (auto const &p : *start->pieces)
@@ -290,11 +211,11 @@ VillagePlan &villagePlan(Dimension &d, ChunkPos cp, uint seed) {
                                       {"actualBuildings", growth.buildings},
                                       {"pieceLimit", budget.pieces}};
     }
-    if(ordered&&!arrangeVillage(*start,result,cp,seed,center.biome,factory))return result;
+    if(ordered&&!arrangeVillage(*start,result,cp,seed,center.biome,factory))return;
     auto size = result.diagnostics.value("size", J::object());
     auto arranged=result.diagnostics.value("ordered",J::object());
     if (!buildSharedVillage(*start, result, cp, seed, center.biome))
-        return result;
+        return;
     if (!size.empty())
         result.diagnostics["size"] = std::move(size);
     if(!arranged.empty())result.diagnostics["ordered"]=std::move(arranged);
@@ -308,22 +229,29 @@ VillagePlan &villagePlan(Dimension &d, ChunkPos cp, uint seed) {
         savedGround.push_back({xz.first, xz.second, y});
     checkpointStructure(*start, "village",
                         J{{"templates", std::move(savedPieces)}, {"ground", std::move(savedGround)}});
-    result.start = start.get();
-    if (auditPlanningStarts) {
-        auditPlanningStarts->push_back(std::move(start));
-        return result;
+    terrain_runtime::publishPlannedStart(result, start, auditPlanningStarts, [&](auto &owner) {
+        auto *handle = owner.get();
+        bool addedSpawns = villageSpawns.emplace(handle, result.spawns).second;
+        try {
+            terrain_runtime::PopulationAnchorAppend population(villagePopulationPlans, {cp.x, cp.z});
+            terrain_runtime::storeNativeStart(registeredVillage(d), cp, owner);
+            population.commit();
+        } catch (...) {
+            if (addedSpawns)
+                villageSpawns.erase(handle);
+            throw;
+        }
+    });
+}
+
+VillagePlan &villagePlan(Dimension &d, ChunkPos cp, uint seed) {
+    if (!structureIncluded("village") || !structureSession.templates.ready(TemplateGroup::Village)) {
+        static VillagePlan pending;
+        return pending;
     }
-    villageSpawns.emplace(result.start, result.spawns);
-    villagePopulationPlans.push_back(key);
-    auto &record = registeredVillage(d);
-    std::unique_lock lock(*record.mCacheMutex);
-    if (record.mCachedStructures->contains(cp)) {
-        villageSpawns.erase(result.start);
-        result.start = nullptr;
-        throw std::runtime_error("Native structure cache owner collision");
-    }
-    record.mCachedStructures->emplace(cp, std::move(start));
-    return result;
+    return structureSession.planning.planVillage({cp.x, cp.z}, [&](VillagePlan &plan) {
+        prepareVillagePlan(d, cp, seed, plan);
+    });
 }
 
 int villageGround(VillagePlan const &plan, int x, int z, int natural) {

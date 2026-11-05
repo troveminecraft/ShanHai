@@ -37,6 +37,16 @@ public:
 private:
     Snapshot cache;
 
+    // Insert before calling the planner so recursive queries for this key see
+    // the same node. A rejected or interrupted plan stays cached until retire().
+    template<class Cache, class Build>
+    static auto& planOnce(Cache& plans, typename Cache::key_type key, Build&& build) {
+        auto [entry, inserted] = plans.try_emplace(key);
+        if (inserted)
+            std::invoke(std::forward<Build>(build), entry->second);
+        return entry->second;
+    }
+
 public:
     StructurePlanState() = default;
     StructurePlanState(StructurePlanState const&) = delete;
@@ -47,6 +57,19 @@ public:
     ScatteredCache const& scattered() const { return cache.scattered; }
     ExtraCache& extras() { return cache.extras; }
     ExtraCache const& extras() const { return cache.extras; }
+
+    template<class Build>
+    VillagePlan& planVillage(Anchor key, Build&& build) {
+        return planOnce(cache.villages, key, std::forward<Build>(build));
+    }
+    template<class Build>
+    ScatteredPlan& planScattered(Anchor key, Build&& build) {
+        return planOnce(cache.scattered, key, std::forward<Build>(build));
+    }
+    template<class Build>
+    ExtraPlan& planExtra(typename ExtraCache::key_type key, Build&& build) {
+        return planOnce(cache.extras, key, std::forward<Build>(build));
+    }
 
     // Only the host determines which starts remain alive. Freeze the rejected
     // policy once per map before erasing; exactly 2048 retains null results.

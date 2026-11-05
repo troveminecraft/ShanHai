@@ -283,11 +283,8 @@ TerrainScatteredFeature &registeredFeature(Dimension &dim) {
     if (registry->mStructureFeatures->size() > 64)
         throw std::runtime_error("Invalid native registry ABI");
     auto f = std::make_unique<TerrainScatteredFeature>(structureSeed(dim));
-    auto *p = f.get();
-    ownedNativeFeatures.insert(p);
-    scatteredFeatureRecord = p;
-    registry->mStructureFeatures->push_back(std::move(f));
-    return *p;
+    return structureSession.nativeRegistry.registerFeature(*registry->mStructureFeatures, scatteredFeatureRecord,
+                                                           std::move(f));
 }
 using DecorationTaskContext = worldgen_rules::DecorationTaskScope<ChunkViewSource, LevelChunk>;
 std::optional<ChunkPos> stageCenter(ChunkViewSource &view) {
@@ -297,20 +294,15 @@ std::optional<ChunkPos> stageCenter(ChunkViewSource &view) {
     auto p = bedrock_compat::position(owner);
     return p;
 }
-AutoBlueprint &autoBlueprint(Dimension &dim, ChunkPos candidate, uint seed) {
-    auto key = std::pair{candidate.x, candidate.z};
-    if (auto it = automaticBlueprints.find(key); it != automaticBlueprints.end())
-        return it->second;
-    // Blueprint cache includes rejected candidates within the configured bounds.
-    auto &plan = automaticBlueprints[key];
+void prepareScatteredPlan(Dimension &dim, ChunkPos candidate, uint seed, AutoBlueprint &plan) {
     initialize();
     int x = candidate.x * 16, z = candidate.z * 16;
     if (!structureBoxInside(x, z, x + 20, z + 20))
-        return plan;
+        return;
     auto center = field->surface(x + 32768, z + 32768);
     if (!structureIncluded(worldgen_rules::scatteredName(center.biome)) ||
         !worldgen_rules::scatteredCenterAllowed(center))
-        return plan;
+        return;
     auto biome = dim.getBiomeRegistry().lookupByName(center.biome == 11   ? "minecraft:desert"
                                                      : center.biome == 13 ? "minecraft:jungle"
                                                      : center.biome == 10 ? "minecraft:swampland"
@@ -320,15 +312,16 @@ AutoBlueprint &autoBlueprint(Dimension &dim, ChunkPos candidate, uint seed) {
     FixedBiomeSource source(*biome);
     auto start = bedrock_compat::scatteredStart(dim,source, field->seaLevel(), candidate.x, candidate.z, provider);
     if (!start->isValid())
-        return plan;
+        return;
     auto initial = *start->boundingBox;
     std::unique_ptr<IglooLayout> igloo;
+    std::optional<terrain_runtime::PopulationAnchorAppend> population;
     if (start->getStructureName() == "minecraft:igloo") {
         igloo = std::make_unique<IglooLayout>(planIgloo(dim, candidate, seed, center.height));
         initial = igloo->bounds;
         if (!structureBoxInside(initial.min.x, initial.min.z, initial.max.x, initial.max.z) ||
             initial.min.y < -58)
-            return plan;
+            return;
     }
     int lo = field->generationHeight()-64, hi = -64, total = 0;
     // Full footprint (441 columns), only after the cheap native spacing rejection.
@@ -346,7 +339,7 @@ AutoBlueprint &autoBlueprint(Dimension &dim, ChunkPos candidate, uint seed) {
                                                        {initial.max.x, initial.max.y, initial.max.z}},
                                                       center.biome, sample);
         if (!fit.accepted)
-            return plan;
+            return;
         lo = fit.low;
         hi = fit.high;
         total = fit.floor;
@@ -356,13 +349,13 @@ AutoBlueprint &autoBlueprint(Dimension &dim, ChunkPos candidate, uint seed) {
             for (int xx = initial.min.x; xx <= initial.max.x; ++xx) {
                 auto s = field->surface(xx + 32768, zz + 32768);
                 if (!worldgen_rules::scatteredFootprintAllowed(s, center.biome))
-                    return plan;
+                    return;
                 lo = std::min(lo, s.height);
                 hi = std::max(hi, s.height);
                 total += s.height + 1;
                 ++columns;
                 if (hi - lo > worldgen_rules::scatteredMaxSlope(center.biome))
-                    return plan;
+                    return;
             }
     }
     TerrainPointBiomes actual(dim, *biome);
@@ -375,7 +368,7 @@ AutoBlueprint &autoBlueprint(Dimension &dim, ChunkPos candidate, uint seed) {
         }
     } reset;
     if (!feature.isFeatureChunk(actual, rng, candidate, seed, provider, dim))
-        return plan;
+        return;
     // Bind the whole-footprint ground level before any per-chunk writes. This avoids
     // the first processed chunk choosing a different height after restart/order changes.
     int floor = total / columns;
@@ -412,7 +405,7 @@ AutoBlueprint &autoBlueprint(Dimension &dim, ChunkPos candidate, uint seed) {
                 input.at("config").value("sharedRules", J::object()).value("revision", std::string{}))) {
             compileIglooProgram(*plan.igloo);
             if (plan.igloo->ladders && !auditPlanningStarts)
-                iglooPopulationPlans.push_back(key);
+                population.emplace(iglooPopulationPlans, std::pair{candidate.x, candidate.z});
         }
     }
     checkpointStructure(
@@ -420,24 +413,22 @@ AutoBlueprint &autoBlueprint(Dimension &dim, ChunkPos candidate, uint seed) {
         J{{"name", std::string(start->getStructureName())}, {"floor", floor}, {"low", lo}, {"high", hi}});
     plan.lo = lo;
     plan.hi = hi;
-    plan.start = start.get();
     if ((center.biome == 13 || center.biome == 10) &&
         worldgen_rules::sharedStructurePlan(
             input.at("config").value("sharedRules", J::object()).value("revision", std::string{})))
         plan.fragments = worldgen_rules::planScatteredFragments(center.biome, {candidate.x, candidate.z},
                                                                 seed, sharedBox(*start->boundingBox), floor, field->generationHeight()-65);
-    if (auditPlanningStarts) {
-        auditPlanningStarts->push_back(std::move(start));
-        return plan;
-    }
-    auto &featureRecord = registeredFeature(dim);
-    std::unique_lock lock(*featureRecord.mCacheMutex);
-    if (featureRecord.mCachedStructures->contains(candidate)) {
-        plan.start = nullptr;
-        throw std::runtime_error("Native structure cache owner collision");
-    }
-    featureRecord.mCachedStructures->emplace(candidate, std::move(start));
-    return plan;
+    terrain_runtime::publishPlannedStart(plan, start, auditPlanningStarts, [&](auto &owner) {
+        terrain_runtime::storeNativeStart(registeredFeature(dim), candidate, owner);
+    });
+    if (population)
+        population->commit();
+}
+
+AutoBlueprint &autoBlueprint(Dimension &dim, ChunkPos candidate, uint seed) {
+    return structureSession.planning.planScattered({candidate.x, candidate.z}, [&](AutoBlueprint &plan) {
+        prepareScatteredPlan(dim, candidate, seed, plan);
+    });
 }
 struct VegetationPair {
     std::unique_ptr<terrain_kernel::Generator> normal, reserved;

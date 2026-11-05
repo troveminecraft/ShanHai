@@ -51,7 +51,7 @@ void clientRelease(Level& level) {
             }
         }
     });
-    fossilTemplatesReady = false;
+    structureSession.templates.clearAfterDrain(TemplateGroup::Fossil);
     frozenFossils.clear();
     fossilJournalRows.clear();
     rejectedFossils.clear();
@@ -62,8 +62,8 @@ void clientRelease(Level& level) {
     completedSmallChunks.clear();
     recentSmallChunks.clear();
     recentSmallOrder.clear();
-    mansionTemplatesReady = false;
-    villageTemplatesReady = false;
+    structureSession.templates.clearAfterDrain(TemplateGroup::Mansion);
+    structureSession.templates.clearAfterDrain(TemplateGroup::Village);
     field.reset();
     kernelContext.reset();
     atlasCatalog.terrain.reset();
@@ -71,7 +71,10 @@ void clientRelease(Level& level) {
     input=J::object();
     worldBiomeNames.clear();
 }
-void clientWarmTemplates(Level& level) { warmVillageTemplates(level); warmFossilTemplates(level); }
+void clientWarmTemplates(Level& level) {
+    warmNativeTemplates(level, TemplateGroup::Village);
+    warmNativeTemplates(level, TemplateGroup::Fossil);
+}
 void clientTick(Level& level) {
     collectStructureCaches(level); recoverLoadedStructurePlans(level);
     tickIglooEntities(level); tickStructureEntities(level);
@@ -116,7 +119,8 @@ void clientUnhook() { Mod::getInstance().disable(); }
 J clientStatus() {
     J status{{"performance",structurePerformance()},{"regionalPlans",kernelContext?kernelContext->statistics():J{}},{"structureCalls",stageCalls.load()},{"structureErrors",stageErrors.load()},
              {"entityLedgerReady",entityLedgerReady.load()},{"structurePaused",structureStageFailed.load()},
-             {"villageTemplatesReady",villageTemplatesReady},{"fossilTemplatesReady",fossilTemplatesReady},
+             {"villageTemplatesReady",structureSession.templates.ready(TemplateGroup::Village)},
+             {"fossilTemplatesReady",structureSession.templates.ready(TemplateGroup::Fossil)},
              {"structureLock",{{"acquisitions",stageMutex.acquisitions.load()},
                 {"waitNs",stageMutex.waitNanos.load()},{"holdNs",stageMutex.holdNanos.load()}}}};
     std::unique_lock lock(stageMutex,std::try_to_lock);

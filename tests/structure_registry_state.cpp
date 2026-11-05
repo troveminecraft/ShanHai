@@ -175,6 +175,29 @@ void unavailableRegistryAndWorldIsolation() {
     check(destroyed == 1, "native owner no longer controls its own destruction");
 }
 
+void registrationFailureRestoresBindings() {
+    State state;
+    struct RefusingRegistry {
+        void push_back(std::unique_ptr<Feature>&&) { throw std::bad_alloc(); }
+    } refusing;
+    try {
+        state.registerFeature(refusing, state.village, std::make_unique<Village>());
+        throw std::runtime_error("registry accepted a refused insertion");
+    } catch (std::bad_alloc const&) {}
+    check(!state.village && state.ownership.snapshot().empty(), "failed registration left a borrowed binding");
+
+    try {
+        state.registerExtra(7, refusing, std::make_unique<Extra>());
+        throw std::runtime_error("extra registry accepted a refused insertion");
+    } catch (std::bad_alloc const&) {}
+    check(state.extras.empty() && state.ownership.snapshot().empty(), "failed extra registration kept a slot");
+    Registry registry;
+    auto& registered = state.registerExtra(7, registry, std::make_unique<Extra>());
+    check(registry.size() == 1 && registry.front().get() == &registered && state.extras.at(7) == &registered
+              && state.ownership.contains(&registered), "failed registration could not be retried");
+    state.releaseRegistrationsAfterDrain([&](auto const& owned) { removeOwned(registry, owned); });
+}
+
 void temporaryPlanningContextRestoresOwners() {
     unsigned liveDestroyed = 0, temporaryDestroyed = 0;
     State state;
@@ -214,6 +237,7 @@ int main() {
         orderedReleaseAndForeignOwners();
         interruptedReleaseCanRetry();
         unavailableRegistryAndWorldIsolation();
+        registrationFailureRestoresBindings();
         temporaryPlanningContextRestoresOwners();
         std::cout << "native registry ownership, release phases, foreign owners, failure retry and GC scope passed\n";
         return 0;

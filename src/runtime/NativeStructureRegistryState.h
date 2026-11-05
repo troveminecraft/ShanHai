@@ -32,6 +32,34 @@ public:
     NativeStructureRegistryState(NativeStructureRegistryState const&) = delete;
     NativeStructureRegistryState& operator=(NativeStructureRegistryState const&) = delete;
 
+    template<class Entries, class Concrete>
+    Concrete& registerFeature(Entries& registry, Concrete*& binding, std::unique_ptr<Concrete> feature) {
+        auto* handle = feature.get();
+        std::unique_ptr<Feature> owner = std::move(feature);
+        ownership.insert(handle);
+        try {
+            registry.push_back(std::move(owner));
+        } catch (...) {
+            ownership.erase(handle);
+            throw;
+        }
+        binding = handle;
+        return *handle;
+    }
+
+    template<class Entries>
+    ExtraFeature& registerExtra(int type, Entries& registry, std::unique_ptr<ExtraFeature> feature) {
+        auto [entry, inserted] = extras.try_emplace(type, nullptr);
+        if (!inserted)
+            return *entry->second;
+        try {
+            return registerFeature(registry, entry->second, std::move(feature));
+        } catch (...) {
+            extras.erase(entry);
+            throw;
+        }
+    }
+
     // Caller holds the stage lock, has excluded users of these delegates and
     // has already cleared extraPlans: their starts/captures can refer to delegate
     // resources. Normal close drains tasks; the exclusive memory audit instead

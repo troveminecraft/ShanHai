@@ -50,6 +50,9 @@
 #include "runtime/StructurePopulationState.h"
 #include "runtime/NativeStructureRegistryState.h"
 #include "runtime/StructurePlanState.h"
+#include "runtime/StructureTemplateSources.h"
+#include "runtime/StructureTemplateWarmup.h"
+#include "runtime/StructureStartOwnership.h"
 #include "NativePlanTypes.h"
 #include "HookTransaction.h"
 #include "FailureRecord.h"
@@ -229,6 +232,7 @@ thread_local std::optional<int> auditVillageSpacing;
 class TerrainScatteredFeature;
 class TerrainVillageFeature;
 class TerrainExtraFeature;
+using terrain_runtime::TemplateGroup;
 struct StructureSession {
     terrain_runtime::WorldTasks tasks;
     J input;
@@ -236,6 +240,7 @@ struct StructureSession {
     terrain_kernel::ContextPtr kernelContext;
     std::unique_ptr<terrain_kernel::Field> field;
     terrain_runtime::StructureVegetationState vegetation;
+    terrain_runtime::StructureTemplateWarmup templates;
     terrain_runtime::StructurePopulationState<StructureStart*, BoundingBox> population;
     terrain_runtime::NativeStructureRegistryState<StructureFeature, TerrainScatteredFeature,
                                                   TerrainVillageFeature, TerrainExtraFeature> nativeRegistry;
@@ -697,6 +702,7 @@ void inspect(Dimension &dim) {
 #include "Igloo.inc"
 std::optional<IglooLayout> pendingIgloo;
 #include "Automatic.inc"
+#include "NativeTemplateWarmup.inc"
 #include "IglooEntities.inc"
 #include "StructureCacheMaintenance.inc"
 #include "Acceptance.inc"
@@ -782,16 +788,16 @@ class Mod {
         hooks.add<FossilHeightPos>("FossilHeightPos");
         hooks.add<FossilCorners>("FossilCorners");
         if (auto level = ll::service::getLevel()) {
-            warmMansionTemplates(*level);
-            warmVillageTemplates(*level);
-            warmFossilTemplates(*level);
+            warmNativeTemplates(*level, TemplateGroup::Mansion);
+            warmNativeTemplates(*level, TemplateGroup::Village);
+            warmNativeTemplates(*level, TemplateGroup::Fossil);
         }
         entityTickListener =
             ll::event::EventBus::getInstance().emplaceListener<ll::event::ServerLevelTickEvent>([](auto &e) {
                 try {
-                    warmMansionTemplates(e.level());
-                    warmVillageTemplates(e.level());
-                    warmFossilTemplates(e.level());
+                    warmNativeTemplates(e.level(), TemplateGroup::Mansion);
+                    warmNativeTemplates(e.level(), TemplateGroup::Village);
+                    warmNativeTemplates(e.level(), TemplateGroup::Fossil);
                     collectStructureCaches(e.level());
                     recoverLoadedStructurePlans(e.level());
                     tickIglooEntities(e.level());
@@ -1888,7 +1894,7 @@ class Mod {
         FossilHeightXZ::unhook();
         FossilHeightPos::unhook();
         FossilCorners::unhook();
-        fossilTemplatesReady = false;
+        structureSession.templates.clearAfterDrain(TemplateGroup::Fossil);
         frozenFossils.clear();
         fossilJournalRows.clear();
         rejectedFossils.clear();
@@ -1940,8 +1946,8 @@ class Mod {
                     std::erase_if(entries, [&](auto const &p) { return owned.contains(p.get()); });
                 }
         });
-        mansionTemplatesReady = false;
-        villageTemplatesReady = false;
+        structureSession.templates.clearAfterDrain(TemplateGroup::Mansion);
+        structureSession.templates.clearAfterDrain(TemplateGroup::Village);
         field.reset();
         kernelContext.reset();
         return true;
