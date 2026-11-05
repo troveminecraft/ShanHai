@@ -19,6 +19,7 @@
 #include "features/CaveWaterfalls.h"
 #include "features/OreExposure.h"
 #include "features/TreeGround.h"
+#include "features/ForestMushrooms.h"
 #include "features/LavaFlows.h"
 #include "features/StoneGrotto.h"
 #include <optional>
