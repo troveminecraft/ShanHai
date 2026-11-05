@@ -1,3 +1,13 @@
+## 0.4.6 — Unreleased
+
+Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.
+
+Village expansion keeps the piece factory with the native start that supplied it. If an expansion exceeds the village footprint, the original start and its factory are used together. A failed layout restores the original pieces and bounding box.
+
+River planning reuses the lake owner's terrain survey when a route reaches another lake. Desert planning skips distant owners and seed-rejected sites. Regional cache files retain their existing identity, checksum and payload format. Glacier regions are sorted when their list changes.
+
+Large forest mushrooms use a separate worker-local candidate cache and chunk writer. Habitat, tree clearance and red and brown cap geometry follow the world's saved recipe.
+
 ## 0.4.5 — Unreleased
 
 Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.
