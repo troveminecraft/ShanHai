@@ -1,3 +1,11 @@
+## 0.4.8 — Unreleased
+
+Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.
+
+Mangrove, dappled and ordinary cherry forests have separate site planning, tree model storage and chunk placement modules. Historical dark and pale trees use the same saved-recipe rules. Each terrain worker retains independent bounded caches for ordinary trees and basin mangroves.
+
+Waterlogged and muddy mangrove roots, fallen trunks, attached shelf mushrooms and hanging vegetation retain their placement order and support checks. Structure reservations are checked when models are selected and when their blocks are placed. Existing worlds keep their saved layouts and cache formats.
+
 ## 0.4.7 — Unreleased
 
 Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.
