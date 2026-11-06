@@ -1,6 +1,6 @@
 # Terrain kernel and world ownership
 
-The 0.4.1–0.4.9 refactors keep frozen recipe semantics, including the current 2.225 recipe. The runtime modules below separate ownership and selected algorithms. Native structure planning runs under the host's stage lock.
+The 0.4.1–0.4.10 refactors keep frozen recipe semantics, including the current 2.225 recipe. The runtime modules below separate ownership and selected algorithms. Native structure planning runs under the host's stage lock.
 
 `src/kernel/xmake.lua` builds the SDK-free `terrain-kernel` static library. BDS terrain, BDS structures, Windows LL and `native-worldgen-check` link it. `TerrainKernel.h` exposes values and operations; `src/native/Engine.h` and `Field.h` remain internal algorithm implementations. Direct implementation access in regression tests is intentional, to compare the compiled facade against the previous entry point.
 
@@ -42,6 +42,11 @@ Windows `client.cpp`, `Worldgen.cpp` and the structure adapter compile separatel
 | `native/features/BirchWriter.h` | Preserves birch stem/branch/leaf passes, companion oak selection and placement, shrubs, then leaf litter. It writes only the owned chunk and reads current reservations without changing cached sites. |
 | `native/features/TreePoint.h`, `BroadleafTypes.h` and `BirchTypes.h` | Hold value descriptions shared by the corresponding planners and writers. Birch and jungle point geometry does not depend on the broadleaf implementation. |
 | `native/features/TreeGround.h` | Checks reservation and habitat at each query. For rooted trees a worker owns up to 8,192 soil decisions in FIFO order. The caller supplies rock and material sampling at the original coordinates. |
+| `native/features/ConiferSites.h` | Owns a worker's 2,048 accepted or rejected candidate values. A short-lived view borrows soil, noise, forest-interior and legacy competition queries. Habitat and query order retain the original rules. |
+| `native/features/ConiferWriter.h` | Writes the supplied chunk from selected trees and current reservations. Small ground features query conifers, structures and small trees around their own anchors, in that order. Snow deadwood filtering and glacier thinning remain explicit inputs. |
+| `native/features/JungleSites.h` and `JungleView.h` | Own 2,048 worker-local site candidates and borrow bounded terrain, material and stand queries. Cheap habitat rejection precedes full rock resolution. Placement reservations remain outside cached site decisions. |
+| `native/features/JungleModel.h` | Builds ordered cells, branches, supported decoration and tile indices with synchronous terrain queries. It borrows the world's existing `JungleShapes` cache; immutable results retain no query or Engine reference. |
+| `native/features/JungleWriter.h` | Preserves all six global tree placement passes before deadwood, shrubs and understory. It writes only the owned chunk and reads current anchor reservations. |
 | `native/features/LegacyVegetation.h` and `LegacyStructures.h` | Borrow a chunk writer to place small trees and legacy buildings. Full terrain uses bounded giant runs with its river policy. The footprint pass places optional giants using its water and lava checks. |
 | `native/features/StoneGrotto.h` | Decodes frozen intervals in recipe order. The world context can publish one immutable index per supported Field height for the same recipe. Painting and ore exposure read the same intervals. Alternate recipes use their own index. |
 | `native/features/LavaFlows.h` | Decodes the four historical overflow formats into chunk-local columns and reservoirs. The worker's Field validates the natural pool during setup. Generation reads only the target chunk's list. |
@@ -91,6 +96,12 @@ Special forest candidates retain the historical direct-query behavior even when 
 Deciduous site/model caches retain the original reservation boundary: tree anchors are filtered at placement. Broadleaf understory and crown-derived birch litter do not acquire a new per-column reservation veto. Birch shrub anchors retain the existing reservation-before-legacy-structure check. The shared tree-thinning predicate preserves the original hash and threshold; it never clips individual branches.
 
 `broadleaf_boundaries` checks early density rejection, cache ownership and retry, adjacent chunk placement, live anchor reservations and both height ranges. `birch_boundaries` checks stand acceptance, model lifetime after FIFO eviction, ordered placement and the distinct historical litter reservation behavior. These SDK-free modules retain no Engine pointer or native game object.
+
+Conifer site decisions are worker-local; current anchor and ground-feature reservations are evaluated during writing. The writer samples all local habitat columns before selecting cross-biome crowns. Each small feature obtains its own nearby-tree lists rather than reusing the output chunk's lists.
+
+Jungle model construction remains outside the shared cache mutex. Concurrent requests for a key share the existing in-flight future, including failure propagation and retry. Cache entry and byte limits, immutable publication and world ownership are unchanged. The model tile index intentionally retains the previous C++ signed division behavior; changing negative-coordinate rounding would alter saved recipe output.
+
+`conifer_boundaries` and `jungle_boundaries` cover owned candidates, both supported height ranges, negative coordinates, current reservations and placement order. `jungle_shape_cache` checks concurrent publication, failure fan-out, retained readers and bounds. `jungle_world_cache` checks actual models shared by workers, same-world reuse, alternate recipe isolation and a fresh context after reopening.
 
 Run `tests/run.ps1` for the host suite. `kernel_facade`, `regional_plan_concurrency`, `world_tasks` and `terrain_session` cover owned recipe/Field lifetimes, context isolation, parallel deduplication, shutdown admission, two-worker queue draining and accepted cache-write completion. The static-lifetime regression also closes an already-drained owner after thread-local destructors have run; lease tracking uses a trivial thread-local head rather than a destructible container. These tests exercise the offline adapters and kernel.
 

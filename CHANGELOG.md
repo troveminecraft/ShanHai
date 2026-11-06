@@ -1,3 +1,11 @@
+## 0.4.10 — Unreleased
+
+Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.
+
+Conifer and jungle generation separate site selection, tree geometry and chunk placement. Jungle workers continue sharing immutable tree shapes within the same world; construction and cache waits keep their existing ownership.
+
+Saved recipes retain tree positions, cross-chunk crowns, roots, understory and placement order. Regional cache formats and native scheduling remain unchanged.
+
 ## 0.4.9 — Unreleased
 
 Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.
