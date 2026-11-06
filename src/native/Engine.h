@@ -32,6 +32,13 @@
 #include "features/ConiferSites.h"
 #include "features/ConiferWriter.h"
 #include "features/JungleWriter.h"
+#include "features/ForestEdges.h"
+#include "features/WetDrySites.h"
+#include "features/WetDryWriter.h"
+#include "features/GiantUnderstory.h"
+#include "features/GiantModels.h"
+#include "features/GiantSites.h"
+#include "features/GiantView.h"
 #include "features/LavaFlows.h"
 #include "features/StoneGrotto.h"
 #include <optional>
@@ -40,13 +47,6 @@
 #include <chrono>
 #include <unordered_set>
 namespace nativegen {
-struct CrownTier {double base,top,radius,dx,dz,phase;};
-struct Limb {double angle,base,reach,rise;bool bare;};
-struct Giant {
- int id=0,x=0,z=0,base=0,h=0,extent=0,footLo=0,footHi=0,shape=0,voxels=0;
- double radius=0,angle=0,lean=0,crownRadius=0,crownBase=0,aspect=1;
- std::vector<CrownTier> tiers;std::vector<Limb> limbs;std::vector<TreeRun> runs;
-};
 class Engine {
  friend struct ForestEcologyTest;
  friend struct CanopyForestRegression;
@@ -73,13 +73,11 @@ class Engine {
   return treeGround.allowed(s,x,z,reservations,{terrainSeed,gradualIceEcotone,treeSubstrates,rootedTreeSoil},
                             features::TreeGroundView{field,nativeReservations});
  }
- struct Site{int id,x,z;double radius;};std::unordered_map<uint64_t,std::vector<Site>> sites;
- Cache<int,std::shared_ptr<Giant>> giantCache{128};Cache<uint64_t,Structure> structureCache{512};
- static constexpr int Halo=28,Side=2*Halo+1;
+ using Site=features::GiantSite;
+ Cache<uint64_t,Structure> structureCache{512};
  const int Height=field.generationHeight();
- std::vector<uint8_t> scratch=std::vector<uint8_t>(Side*Side*Height);
- std::array<int,Side*Side> ground{};
- double rand(int id,int k)const{return hash01(id,0,terrainSeed^(503+k));}
+ features::GiantSites giantSites{terrainSeed};
+ features::GiantModels giantModels{terrainSeed,Height};
  Structure structure(int gx,int gz){if(!legacyStructures)return {};return structureCache.get(key2(gx,gz),[&]{Structure out;auto const&q=C.at("structure");if(hash01(gx,gz,terrainSeed^101)>=num(q,"chance"))return out;int x=roundJS((gx+.5+(hash01(gx,gz,terrainSeed^103)-.5)*.6)*num(q,"grid")),z=roundJS((gz+.5+(hash01(gx,gz,terrainSeed^107)-.5)*.6)*num(q,"grid"));if(x<=80||z<=80||x>=65456||z>=65456)return out;auto s=field.surface(x,z,false);if(hash01(gx,gz,terrainSeed^1511)<s.barren||s.desert>.15)return out;int type=-1;if(s.biome==11)type=1;else if(s.biome==13)type=2;else if(s.biome==5)type=3;else if(s.biome==10)type=5;else if(s.kind==3&&s.e>-.42&&s.e<-.02)type=4;else if((s.biome==8||s.biome==12||s.biome==7||s.biome==6)&&!s.kind&&s.e>.03&&s.e<.38)type=0;int span=type==0?40:12,lo=s.height,hi=s.height;for(auto [dx,dz]:{std::pair{-span,0},{span,0},{0,-span},{0,span}}){int h=field.base(x+dx,z+dz).height;lo=std::min(lo,h);hi=std::max(hi,h);}if(type>=0&&(type==4||hi-lo<=span*num(C.at("slope"),"structure")))out={x,z,type,s.e};return out;});}
  std::vector<Structure> structures(int x,int z,int size,int halo=96){std::vector<Structure>out;double grid=num(C.at("structure"),"grid");for(int gz=int(std::floor((z-halo)/grid));gz<=int(std::floor((z+size+halo)/grid));gz++)for(int gx=int(std::floor((x-halo)/grid));gx<=int(std::floor((x+size+halo)/grid));gx++){auto a=structure(gx,gz);if(a.type>=0)out.push_back(a);}return out;}
  bool blocked(int x,int z,bool reservations=true){if(reservations&&nativeReserved(x,z))return true;for(auto const&a:structures(x,z,0))if(std::abs(a.x-x)<80&&std::abs(a.z-z)<80)return true;return false;}
@@ -158,12 +156,12 @@ public:
   oreProfilesEnabled=profile.cave.oreProfiles;
  // Optional platform adapter: reuse already planned giant anchors without
  // performing global layout work in every lightweight footprint engine.
- if(vegetationOnly){if(vegetationSource){sites=vegetationSource->sites;
+ if(vegetationOnly){if(vegetationSource){giantSites.copyLayoutFrom(vegetationSource->giantSites);
   // Shared Fields are already restricted to serial use. Do not share mutable
   // caches across independent workers or mismatched recipes.
   if(&field==&vegetationSource->field&&C==vegetationSource->C)jungleShapes=vegetationSource->jungleShapes;
  }return;}
- auto const&q=C.at("giantForest");double reach=num(q,"outerRadius")+24,cx=32768+num(q,"centerX"),cz=32768+num(q,"centerZ"),grid=num(q,"grid");for(int i=0;i<num(q,"layoutAttempts");i++){double angle=rand(i,1)*6.283185307179586,d=std::sqrt(rand(i,2))*reach,r=num(q,"radiusMin")+rand(i,5)*(num(q,"radiusMax")-num(q,"radiusMin"));int x=int(std::floor(cx+std::cos(angle)*d)),z=int(std::floor(cz+std::sin(angle)*d)),gx=int(std::floor(x/grid)),gz=int(std::floor(z/grid));bool clear=true;for(int dz=-1;dz<=1&&clear;dz++)for(int dx=-1;dx<=1&&clear;dx++){auto it=sites.find(key2(gx+dx,gz+dz));if(it!=sites.end())for(auto const&b:it->second)if(std::hypot(x-b.x,z-b.z)<r+b.radius+num(q,"minGap")){clear=false;break;}}if(clear)sites[key2(gx,gz)].push_back({i,x,z,r});}
+ giantSites.plan(C.at("giantForest"));
  }
  void setSealedFluidDiagnostics(bool enabled){sealedFluidsEnabled=enabled;}
  J inspectFeatureFlags()const{return J{{"forestDesign",forestDesign},{"legacyStructures",legacyStructures},{"vanillaOres",vanillaOres},{"finalTerrainOres",finalTerrainOres},{"glacierEcology",glacierEcologyEnabled},{"sealedFluids",sealedFluidsEnabled}};}
@@ -177,8 +175,7 @@ public:
  std::array<double,5> forestMs{};
  double surfaceMs=0,columnMs=0,featureMs=0,undergroundMs=0;uint64_t columnNoise=0;
  J inspectForest(bool includeRuns=false,int limit=0,bool footprintsOnly=false) {
-  J rows=J::array();std::vector<Site> ordered;for(auto const&[key,list]:sites)ordered.insert(ordered.end(),list.begin(),list.end());
-  std::sort(ordered.begin(),ordered.end(),[](auto const&a,auto const&b){return a.id<b.id;});
+  J rows=J::array();auto ordered=giantSites.orderedSites();
   for(auto const&site:ordered)if(auto a=giant(site)){
    if(!footprintsOnly)model(*a);int bare=0;for(auto const&b:a->limbs)bare+=b.bare;
    J row={{"id",a->id},{"x",a->x-32768},{"z",a->z-32768},{"base",a->base},{"height",a->h},{"groundRange",a->footHi-a->footLo},{"radius",a->radius},{"crownRadius",a->crownRadius},{"crownBase",a->crownBase},{"shape",a->shape},{"tiers",a->tiers.size()},{"bareLimbs",bare},{"voxels",a->voxels},{"runCount",a->runs.size()}};

@@ -106,6 +106,14 @@ for _, name in ipairs({"conifer_boundaries", "jungle_boundaries"}) do
     target_end()
 end
 
+for _, name in ipairs({"wet_dry_boundaries", "forest_edges", "giant_forest_boundaries"}) do
+    target(name)
+        set_kind("binary")
+        add_packages("nlohmann_json")
+        add_files(name .. ".cpp")
+    target_end()
+end
+
 target("biome_search")
     set_kind("binary")
     add_packages("nlohmann_json")
