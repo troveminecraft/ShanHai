@@ -68,6 +68,18 @@ target("canopy_sites")
     add_files("canopy_sites.cpp")
 target_end()
 
+target("special_forest_sites")
+    set_kind("binary")
+    add_packages("nlohmann_json")
+    add_files("special_forest_sites.cpp")
+target_end()
+
+target("special_forest_models")
+    set_kind("binary")
+    add_packages("nlohmann_json")
+    add_files("special_forest_models.cpp")
+target_end()
+
 target("basin_mangroves")
     set_kind("binary")
     add_packages("nlohmann_json")

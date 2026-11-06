@@ -22,6 +22,9 @@
 #include "features/ForestMushrooms.h"
 #include "features/CanopySites.h"
 #include "features/JoinedCanopy.h"
+#include "features/SpecialForestSites.h"
+#include "features/SpecialForestModels.h"
+#include "features/SpecialForestWriter.h"
 #include "features/LavaFlows.h"
 #include "features/StoneGrotto.h"
 #include <optional>

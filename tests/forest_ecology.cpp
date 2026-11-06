@@ -55,8 +55,8 @@ struct ForestEcologyTest {
   Field field(data);Engine e(data,{},false,&field);
   constexpr int X=32767,Z=32767,gx=X/12,gz=Z/12;
   Engine::ForestTree a;a.x=X;a.z=Z;a.ground=150;a.feet.fill(150);a.height=21;a.width=(biome==forest_capabilities::Cherry||biome==forest_capabilities::Dappled)?1:2;a.biome=biome;a.crown=biome==forest_capabilities::Dappled?2.7:4.2;a.angle=.7;a.heart=biome==forest_capabilities::Pale;a.leafColor=colour;
-  for(int z=gz-8;z<=gz+8;++z)for(int x=gx-8;x<=gx+8;++x)e.specialTreeCache.get(key2(x,z),[]{return Engine::ForestTree{};});
-  e.specialTreeCache.m[key2(gx,gz)]=a;
+  for(int z=gz-8;z<=gz+8;++z)for(int x=gx-8;x<=gx+8;++x)e.specialForestSites.ordinaryTrees.get(key2(x,z),[]{return Engine::ForestTree{};});
+  e.specialForestSites.ordinaryTrees.m[key2(gx,gz)]=a;
   auto model=e.specialTreeModel(gx,gz);
   std::map<Cell,int> expected;
   for(int phase=0;phase<2;++phase)for(auto c:model->cells)if(c.phase==phase)expected[{c.x,c.y,c.z}]=c.block;
@@ -76,12 +76,12 @@ struct ForestEcologyTest {
   std::vector<std::pair<int,int>> chunks;for(int z=-2;z<=1;++z)for(int x=-2;x<=1;++x)chunks.emplace_back(x,z);
   std::map<std::pair<int,int>,uint64_t> hashes;int actualHearts=0,actualWood=0;
   for(int pass=0;pass<2;++pass){
-   for(auto[cx,cz]:chunks){std::array<Surface,256> surfaces;std::vector<uint16_t> raw(256*576);
-    for(int i=0;i<256;++i){surfaces[i].height=150;surfaces[i].biome=biome;raw[i*576+214]=4;}
+   for(auto[cx,cz]:chunks){std::array<Surface,256> surfaces;std::vector<uint16_t> raw(256*e.Height);
+    for(int i=0;i<256;++i){surfaces[i].height=150;surfaces[i].biome=biome;raw[i*e.Height+214]=4;}
     e.specialForests(32768+cx*16,32768+cz*16,raw,surfaces);
     uint64_t hash=1469598103934665603ULL;
     for(int i=0;i<int(raw.size());++i){auto b=raw[i];hash=(hash^b)*1099511628211ULL;if(!pass){actualHearts+=b==forest_palette::Heart;if(b==forest_palette::DarkLog||b==forest_palette::DarkWood||b==forest_palette::PaleLog||b==forest_palette::PaleWood||b==forest_palette::Heart||b==forest_palette::CherryLog||b==forest_palette::CherryWood||(b>=forest_palette::PoplarLog&&b<=forest_palette::PoplarWood))++actualWood;
-     if(b>=forest_palette::Petal0North&&b<=forest_palette::Petal3West)assert(i%576==215&&raw[i-1]==4);
+     if(b>=forest_palette::Petal0North&&b<=forest_palette::Petal3West)assert(i%e.Height==215&&raw[i-1]==4);
     }}
     if(pass)assert(hashes.at({cx,cz})==hash);else hashes[{cx,cz}]=hash;
    }
@@ -99,14 +99,14 @@ struct ForestEcologyTest {
    assert(b.biome!=forest_capabilities::Dappled);selected+=a.biome==forest_capabilities::Dappled;
   }assert(selected>0);
   Engine e(data,{},false,&modern);constexpr int X=32767,Z=32767,gx=X/12,gz=Z/12;
-  for(int z=gz-8;z<=gz+8;++z)for(int x=gx-8;x<=gx+8;++x)e.specialTreeCache.get(key2(x,z),[]{return Engine::ForestTree{};});
+  for(int z=gz-8;z<=gz+8;++z)for(int x=gx-8;x<=gx+8;++x)e.specialForestSites.ordinaryTrees.get(key2(x,z),[]{return Engine::ForestTree{};});
   Engine::ForestTree a;a.x=X;a.z=Z;a.ground=150;a.feet.fill(150);a.height=2;a.width=1;a.biome=forest_capabilities::Dappled;a.fallenLength=9;a.fallenAxis=0;
-  e.specialTreeCache.m[key2(gx,gz)]=a;
+  e.specialForestSites.ordinaryTrees.m[key2(gx,gz)]=a;
   std::map<Cell,int> cells;int shelves=0,logs=0;
-  for(int cz=-1;cz<=0;++cz)for(int cx=-1;cx<=0;++cx){std::array<Surface,256> surfaces;std::vector<uint16_t> raw(256*576);
-   for(int i=0;i<256;++i){surfaces[i].height=150;surfaces[i].biome=forest_capabilities::Dappled;raw[i*576+214]=4;}
+  for(int cz=-1;cz<=0;++cz)for(int cx=-1;cx<=0;++cx){std::array<Surface,256> surfaces;std::vector<uint16_t> raw(256*e.Height);
+   for(int i=0;i<256;++i){surfaces[i].height=150;surfaces[i].biome=forest_capabilities::Dappled;raw[i*e.Height+214]=4;}
    e.specialForests(32768+cx*16,32768+cz*16,raw,surfaces);
-   for(int i=0;i<256;++i)for(int y=151;y<153;++y)if(int b=raw[i*576+y+64])cells[{32768+cx*16+i%16,y,32768+cz*16+i/16}]=b;
+   for(int i=0;i<256;++i)for(int y=151;y<153;++y)if(int b=raw[i*e.Height+y+64])cells[{32768+cx*16+i%16,y,32768+cz*16+i/16}]=b;
   }
   for(auto const&[p,b]:cells){using namespace forest_palette;if(b==PoplarLogX){++logs;assert(std::get<1>(p)==151);}
    if(b>=Shelf0North&&b<=Shelf1West){++shelves;int d=(b-Shelf0North)%4;constexpr int dx[4]={0,1,0,-1},dz[4]={-1,0,1,0};auto[x,y,z]=p;
@@ -118,20 +118,20 @@ struct ForestEcologyTest {
  }
  static void mangrove(J const&data){
   Field f(data);Engine e(data,{},false,&f);constexpr int X=32767,Z=32767,gx=X/12,gz=Z/12;
-  for(int z=gz-8;z<=gz+8;++z)for(int x=gx-8;x<=gx+8;++x)e.specialTreeCache.get(key2(x,z),[]{return Engine::ForestTree{};});
+  for(int z=gz-8;z<=gz+8;++z)for(int x=gx-8;x<=gx+8;++x)e.specialForestSites.ordinaryTrees.get(key2(x,z),[]{return Engine::ForestTree{};});
   Engine::ForestTree a;a.x=X;a.z=Z;a.ground=98;a.feet.fill(98);a.stemBottom=104;a.height=20;a.width=1;a.biome=forest_capabilities::Mangrove;a.crown=4.;a.angle=.7;
-  a.rootFeet={{{X-4,98,Z},{X+4,98,Z},{X,98,Z-4},{X,98,Z+4}}};e.specialTreeCache.m[key2(gx,gz)]=a;
+  a.rootFeet={{{X-4,98,Z},{X+4,98,Z},{X,98,Z-4},{X,98,Z+4}}};e.specialForestSites.ordinaryTrees.m[key2(gx,gz)]=a;
   std::map<Cell,int> roots;int wet=0,mud=0,props=0;
   for(int cz=-2;cz<=1;++cz)for(int cx=-2;cx<=1;++cx){
-   std::array<Surface,256> surfaces;std::vector<uint16_t> raw(256*576);
-   for(int i=0;i<256;++i){auto&s=surfaces[i];s.height=98;s.water=100;s.seaLevel=100;s.biome=forest_capabilities::Mangrove;auto col=raw.data()+i*576;col[162]=85;col[163]=col[164]=8;}
+   std::array<Surface,256> surfaces;std::vector<uint16_t> raw(256*e.Height);
+   for(int i=0;i<256;++i){auto&s=surfaces[i];s.height=98;s.water=100;s.seaLevel=100;s.biome=forest_capabilities::Mangrove;auto col=raw.data()+i*e.Height;col[162]=85;col[163]=col[164]=8;}
    e.specialForests(32768+cx*16,32768+cz*16,raw,surfaces);
-   for(int i=0;i<256;++i)for(int y=98;y<140;++y){int b=raw[i*576+y+64];using namespace forest_palette;
+   for(int i=0;i<256;++i)for(int y=98;y<140;++y){int b=raw[i*e.Height+y+64];using namespace forest_palette;
     wet+=b==WetRoots;mud+=b==MuddyRoots;
     if(b==WetRoots)assert(y>98&&y<=100);
     if(b==MuddyRoots)assert(y==98);
     if(b==Roots)assert(y>100);
-    if(b>=Propagule0&&b<=Propagule4){++props;assert(raw[i*576+y+65]==MangroveLeaves);}
+    if(b>=Propagule0&&b<=Propagule4){++props;assert(raw[i*e.Height+y+65]==MangroveLeaves);}
     if(b==Roots||b==WetRoots||b==MuddyRoots||b==MangroveLog||b==MangroveWood)roots[{32768+cx*16+i%16,y,32768+cz*16+i/16}]=b;
    }
   }
