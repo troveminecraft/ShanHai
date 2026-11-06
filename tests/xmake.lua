@@ -98,6 +98,14 @@ target("basin_mangroves")
     add_files("basin_mangroves.cpp")
 target_end()
 
+for _, name in ipairs({"conifer_boundaries", "jungle_boundaries"}) do
+    target(name)
+        set_kind("binary")
+        add_packages("nlohmann_json")
+        add_files(name .. ".cpp")
+    target_end()
+end
+
 target("biome_search")
     set_kind("binary")
     add_packages("nlohmann_json")

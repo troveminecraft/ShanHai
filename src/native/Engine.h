@@ -29,6 +29,9 @@
 #include "features/BroadleafGeometry.h"
 #include "features/BroadleafWriter.h"
 #include "features/BirchWriter.h"
+#include "features/ConiferSites.h"
+#include "features/ConiferWriter.h"
+#include "features/JungleWriter.h"
 #include "features/LavaFlows.h"
 #include "features/StoneGrotto.h"
 #include <optional>

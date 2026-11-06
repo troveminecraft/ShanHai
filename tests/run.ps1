@@ -48,6 +48,8 @@ $cases = @(
     @{Name='special_forest_models'; Args=@()},
     @{Name='broadleaf_boundaries'; Args=@()},
     @{Name='birch_boundaries'; Args=@()},
+    @{Name='conifer_boundaries'; Args=@()},
+    @{Name='jungle_boundaries'; Args=@()},
     @{Name='forest_ecology'; Args=@((Join-Path $output 'inputs/wide.json'))},
     @{Name='canopy_forests'; Args=@((Join-Path $output 'inputs/positive.json'),(Join-Path $output 'canopy-geometry.json'),'geometry')},
     @{Name='canopy_forests'; Args=@((Join-Path $output 'inputs/positive.json'),(Join-Path $output 'canopy-natural.json'),'natural')},
