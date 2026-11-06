@@ -1,6 +1,6 @@
 # Terrain kernel and world ownership
 
-The 0.4.1–0.4.10 refactors keep frozen recipe semantics, including the current 2.225 recipe. The runtime modules below separate ownership and selected algorithms. Native structure planning runs under the host's stage lock.
+The 0.4.1–0.4.11 refactors keep frozen recipe semantics, including the current 2.225 recipe. The runtime modules below separate ownership and selected algorithms. Native structure planning runs under the host's stage lock.
 
 `src/kernel/xmake.lua` builds the SDK-free `terrain-kernel` static library. BDS terrain, BDS structures, Windows LL and `native-worldgen-check` link it. `TerrainKernel.h` exposes values and operations; `src/native/Engine.h` and `Field.h` remain internal algorithm implementations. Direct implementation access in regression tests is intentional, to compare the compiled facade against the previous entry point.
 
@@ -48,6 +48,12 @@ Windows `client.cpp`, `Worldgen.cpp` and the structure adapter compile separatel
 | `native/features/JungleModel.h` | Builds ordered cells, branches, supported decoration and tile indices with synchronous terrain queries. It borrows the world's existing `JungleShapes` cache; immutable results retain no query or Engine reference. |
 | `native/features/JungleWriter.h` | Preserves all six global tree placement passes before deadwood, shrubs and understory. It writes only the owned chunk and reads current anchor reservations. |
 | `native/features/LegacyVegetation.h` and `LegacyStructures.h` | Borrow a chunk writer to place small trees and legacy buildings. Full terrain uses bounded giant runs with its river policy. The footprint pass places optional giants using its water and lava checks. |
+| `native/features/ForestEdges.h` | Owns a worker's 4,096 family-node FIFO. Synchronous habitat callbacks preserve family precedence and the four-node interpolation expression, including repeated conifer checks inside broadleaf eligibility. |
+| `native/features/WetDrySites.h` | Owns 1,024 swamp/savanna candidate values. Its temporary view borrows terrain, soil, noise, stand-interior and structure queries; placement reservations remain outside site caching. |
+| `native/features/WetDryWriter.h` | Retains two global skeleton/foliage passes, then vines and per-column wet/dry ecology. It preserves swamp-only forest thinning, shallow-water support, frozen-lake exclusion and arid drainage rules. |
+| `native/features/GiantSites.h` and `GiantView.h` | Own seeded layout anchors and a 128-entry candidate FIFO per worker. The first candidate decision includes its historical reservation checks. A vegetation worker copies only layout anchors, never source candidates or mutable models. |
+| `native/features/GiantModels.h` | Owns one worker's ground memo and geometry scratch. Scratch is allocated at the first model build and reused; a model with existing runs returns before allocation or sampling. Ordered runs and historical halo/budget failure state are retained. |
+| `native/features/GiantTypes.h` and `GiantUnderstory.h` | Hold giant descriptors and place the original forest-floor shrubs/plants using borrowed surfaces, noise, structures and giant exclusions. |
 | `native/features/StoneGrotto.h` | Decodes frozen intervals in recipe order. The world context can publish one immutable index per supported Field height for the same recipe. Painting and ore exposure read the same intervals. Alternate recipes use their own index. |
 | `native/features/LavaFlows.h` | Decodes the four historical overflow formats into chunk-local columns and reservoirs. The worker's Field validates the natural pool during setup. Generation reads only the target chunk's list. |
 | `runtime/VillageJigsawScope.h` | Binds native piece capture and growth limits to one synchronous start. Each candidate owns its factory until its start is released. Ordered lots stage clones and population flags before the native bounds pass. |
@@ -102,6 +108,12 @@ Conifer site decisions are worker-local; current anchor and ground-feature reser
 Jungle model construction remains outside the shared cache mutex. Concurrent requests for a key share the existing in-flight future, including failure propagation and retry. Cache entry and byte limits, immutable publication and world ownership are unchanged. The model tile index intentionally retains the previous C++ signed division behavior; changing negative-coordinate rounding would alter saved recipe output.
 
 `conifer_boundaries` and `jungle_boundaries` cover owned candidates, both supported height ranges, negative coordinates, current reservations and placement order. `jungle_shape_cache` checks concurrent publication, failure fan-out, retained readers and bounds. `jungle_world_cache` checks actual models shared by workers, same-world reuse, alternate recipe isolation and a fresh context after reopening.
+
+Legacy giant layout preparation remains at the end of the full Engine constructor. The vegetation-only constructor still skips it, or copies an existing layout. Candidate configuration is requested only on cache misses; rejected/null candidates retain their original FIFO behavior. This differs intentionally from the live placement reservations of the ordinary forests. Model construction, mutable descriptors and scratch remain worker-local.
+
+Giant scratch contains 57 × 57 × column-height bytes: 1,247,616 bytes at height 384 or 1,871,424 bytes at height 576. These are buffer element counts, not process RSS measurements. Generators that only inspect footprints or never build a giant no longer allocate it. The original per-build clear and geometry queries are unchanged. The model's existing halo and budget exceptions still propagate; already emitted runs are not rolled back by this refactor.
+
+`forest_edges` checks family/query order, negative boundaries, the bounded node cache and retry. `wet_dry_boundaries` covers both woodland types, cache decisions, live reservations, both height ranges and the phased writer. `giant_forest_boundaries` checks independent layout copies, cached rejection/acceptance, retained model handles, lazy scratch/reuse and the original failure states.
 
 Run `tests/run.ps1` for the host suite. `kernel_facade`, `regional_plan_concurrency`, `world_tasks` and `terrain_session` cover owned recipe/Field lifetimes, context isolation, parallel deduplication, shutdown admission, two-worker queue draining and accepted cache-write completion. The static-lifetime regression also closes an already-drained owner after thread-local destructors have run; lease tracking uses a trivial thread-local head rather than a destructible container. These tests exercise the offline adapters and kernel.
 

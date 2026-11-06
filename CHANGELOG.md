@@ -1,3 +1,11 @@
+## 0.4.11 — Unreleased
+
+Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.
+
+Swamp and savanna woodland, forest edges and seeded giant trees use independent generation modules. Giant geometry scratch storage is allocated on the first model build and reused by its worker; generators that never build a giant do not allocate this buffer.
+
+Saved recipes retain site selection, tree shapes, roots, vines and understory. Cache formats, native scheduling and historical reservation policies remain unchanged.
+
 ## 0.4.10 — Unreleased
 
 Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.
