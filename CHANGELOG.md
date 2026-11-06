@@ -1,3 +1,11 @@
+## 0.4.7 — Unreleased
+
+Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.
+
+Dark and pale forests use an independent canopy planner and chunk writer. Tree candidates and roof heights have bounded caches owned by each terrain worker. Placement checks current village reservations, including roots crossing a building boundary.
+
+Saved recipes retain their tree positions, continuous canopy heights, hollow geometry, grounded creaking hearts and supported glow lichen. The change preserves regional cache formats and does not add background generation jobs.
+
 ## 0.4.6 — Unreleased
 
 Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.

@@ -1,6 +1,6 @@
 # Terrain kernel and world ownership
 
-The 0.4.1–0.4.6 refactors keep frozen recipe semantics, including the current 2.225 recipe. The runtime modules below separate ownership and selected algorithms. Native structure planning runs under the host's stage lock.
+The 0.4.1–0.4.7 refactors keep frozen recipe semantics, including the current 2.225 recipe. The runtime modules below separate ownership and selected algorithms. Native structure planning runs under the host's stage lock.
 
 `src/kernel/xmake.lua` builds the SDK-free `terrain-kernel` static library. BDS terrain, BDS structures, Windows LL and `native-worldgen-check` link it. `TerrainKernel.h` exposes values and operations; `src/native/Engine.h` and `Field.h` remain internal algorithm implementations. Direct implementation access in regression tests is intentional, to compare the compiled facade against the previous entry point.
 
@@ -29,6 +29,8 @@ Windows `client.cpp`, `Worldgen.cpp` and the structure adapter compile separatel
 | `native/hydrology/WaterRegionPlanner.h` | A water plan borrows its owner's decoded survey and visited neighbouring lake catalogs for the duration of routing. Each pass visits owners in z/x order. |
 | `native/regions/RegionalPlanFiles.h` | Validates and atomically writes derived JSON plans with the world's existing identity and checksum. The world store synchronizes producers and waiters in memory. |
 | `native/features/ForestMushrooms.h` | A generator owns 1,024 mushroom candidates. Surface, reservation and tree-clearance checks run on that worker and the writer edits only the borrowed chunk. |
+| `native/features/CanopySites.h` | A generator owns 2,048 tree candidates and 4,096 roof nodes. A short-lived terrain view borrows its Field and soil policy. Native reservations are checked after candidate lookup; they never enter the cached site decision. |
+| `native/features/JoinedCanopy.h` | Writes the supplied chunk from ordered tree descriptors, const surfaces, live reservations and synchronous roof/ground queries. Ties retain the first candidate's leaf type. Geometry, hollows and root lichen share pure column rules. |
 | `native/features/TreeGround.h` | Checks reservation and habitat at each query. For rooted trees a worker owns up to 8,192 soil decisions in FIFO order. The caller supplies rock and material sampling at the original coordinates. |
 | `native/features/LegacyVegetation.h` and `LegacyStructures.h` | Borrow a chunk writer to place small trees and legacy buildings. Full terrain uses bounded giant runs with its river policy. The footprint pass places optional giants using its water and lava checks. |
 | `native/features/StoneGrotto.h` | Decodes frozen intervals in recipe order. The world context can publish one immutable index per supported Field height for the same recipe. Painting and ore exposure read the same intervals. Alternate recipes use their own index. |
@@ -67,6 +69,10 @@ The remaining work includes further extraction of legacy feature callbacks and n
 `structure_planning_height` covers nesting, Field swaps, sampling failures and thread isolation. `legacy_vegetation_writer` exercises both giant-write policies and the historical small trees and buildings. `sparse_recipe_geometry` exercises all four overflow formats, overlapping grotto intervals, concurrent publication and same-seed recipe isolation through the kernel.
 
 `structure_plan_entry` covers same-key reentry, invalid scattered geometry, native collisions, failed audit transfers and village survey bounds. `structure_template_warmup` covers archive visitation, failure and world reload. `tree_ground` exercises historical recipe thresholds, reservations, snow support, cache eviction and worker isolation.
+
+Canopy roof nodes sample base terrain; candidate and root-support queries sample the final surface without rock resolution. Their order is retained. The adapter reads compatibility options at call time, after Engine construction has set the soil flags. It still supplies a synchronous legacy-structure veto; extracting that planner is separate work. Cached canopy candidates exclude native reservations. Each local lookup filters intersecting roots again, and the writer checks each column and neighbouring lichen support against current reservations.
+
+`canopy_sites` checks candidate rejection order, negative coordinates, exact height limits, historical and natural layouts, bounded FIFO eviction, failure retry and worker isolation. Reservation changes filter cached candidates without resampling them. `canopy_forests` covers continuous adjacent canopies, natural hollows, grounded hearts and complete tree removal when only its roots touch a structure reservation.
 
 Run `tests/run.ps1` for the host suite. `kernel_facade`, `regional_plan_concurrency`, `world_tasks` and `terrain_session` cover owned recipe/Field lifetimes, context isolation, parallel deduplication, shutdown admission, two-worker queue draining and accepted cache-write completion. The static-lifetime regression also closes an already-drained owner after thread-local destructors have run; lease tracking uses a trivial thread-local head rather than a destructible container. These tests exercise the offline adapters and kernel.
 
