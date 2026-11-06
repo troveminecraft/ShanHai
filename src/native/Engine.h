@@ -20,6 +20,8 @@
 #include "features/OreExposure.h"
 #include "features/TreeGround.h"
 #include "features/ForestMushrooms.h"
+#include "features/CanopySites.h"
+#include "features/JoinedCanopy.h"
 #include "features/LavaFlows.h"
 #include "features/StoneGrotto.h"
 #include <optional>
@@ -51,7 +53,7 @@ class Engine {
  double iceVegetation(Surface const&s)const{return gradualIceEcotone?1-smooth(.06,.60,s.iceHabitat):1.;}
  bool forestTreeKept(int x,int z)const{return !forestDesign||hash01(x,z,terrainSeed^51971)<.75;}
  // One lottery at the feature anchor; never clip individual tree/shrub voxels.
- bool glacierPlantKept(Surface const&s,int x,int z)const{return s.glacierVegetation>=1||hash01(x,z,terrainSeed^73129)<s.glacierVegetation;}
+ bool glacierPlantKept(Surface const&s,int x,int z)const{return features::glacierVegetationKept(s,x,z,terrainSeed);}
  bool nativeReserved(int x,int z)const{return nativeReservations.contains(x,z);}
  J const&C;terrain_recipe::GenerationProfile const profile;uint32_t terrainSeed;std::unique_ptr<Field> ownedField;Field& field;Perlin forestNoise,understoryNoise;
  bool legacyStructures=true;

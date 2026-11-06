@@ -10,6 +10,9 @@ struct CanopyForestRegression {
  using Chunks=std::map<std::pair<int,int>,std::vector<uint16_t>>;
  static Surface ground(int biome){Surface s;s.height=140;s.water=s.lava=-32768;s.biome=biome;s.H=.7;s.T=.55;return s;}
  static J recipe(J data){data.erase("regionalGeneration");data["version"]="karma-terrain-2.219.0-native-agent-a";
+  // These geometry assertions cover the first common-canopy recipe. Later
+  // modes explicitly enable their revision instead of inheriting the input's.
+  data["config"]["naturalForestRevision"]=0;data["config"]["cherryRevision"]=0;
   data["config"]["forestEcologyRevision"]=3;data["capabilityProfile"]=forest_capabilities::CommonCanopy;return data;
  }
  static Chunks draw(J const&data,bool reverse,bool cherry,bool sloped=false,std::vector<std::array<int,4>> reservations={},int trunk=15,double phase=.7,std::vector<double>* timings=nullptr){
@@ -19,8 +22,8 @@ struct CanopyForestRegression {
    e.field.skinCache=Cache<uint64_t,Surface>(16384);
    for(int z=-8;z<72;++z)for(int x=-8;x<72;++x)e.field.skinCache.get(key2(x,z),[&]{auto s=surfaces[0];if(sloped)s.height=136+int(std::floor((x%32)/4.));return s;});
    for(int z=-3;z<=4;++z)for(int x=-3;x<=4;++x){
-    e.canopyGroundNodes.get(key2(x,z),[]{return 140;});
-    e.canopyTrees.get(key2(x,z),[&]{Engine::CanopyTree a;
+    e.canopySites.groundNodes.get(key2(x,z),[]{return 140;});
+    e.canopySites.trees.get(key2(x,z),[&]{Engine::CanopyTree a;
      if(x>=0&&x<2&&z>=0&&z<2){a.x=x*32+16;a.z=z*32+16;a.ground=140;a.height=45;a.radius=6;
       a.biome=forest_capabilities::Pale;a.door=x+z*2;a.doorAngle=a.door*1.570796327+.18;a.hollow=true;a.holeHeight=11;a.lamp=true;a.heart=x==0&&z==0;a.phase=.3;}
      return a;

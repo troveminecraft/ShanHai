@@ -21,8 +21,7 @@ bool specialForestHabitat(Surface const&s)const{
       &&s.basinWater==s.water&&s.river==0&&s.mainRiver<.20&&s.lava<s.height&&s.stone<.01&&s.barren<.01;
  if(s.biome==forest_capabilities::Mangrove)return !s.lake&&s.river==0&&s.mainRiver<.20&&s.water<=s.seaLevel
      &&s.height>=s.seaLevel-4&&s.height<=s.seaLevel+6&&s.lava<s.height&&s.stone<.01&&s.barren<.01;
- return forest_capabilities::biome(s.biome)&&!s.kind&&!s.lake&&!s.river&&s.water<s.height
-     &&s.lava<s.height&&s.stone<.01&&s.barren<.01&&s.cliffLow==-32768;
+ return features::forestLandHabitat(s);
 }
 ForestTree specialTreeCandidate(int gx,int gz,bool denseMangrove=false){return (denseMangrove?mangroveTreeCache:specialTreeCache).get(key2(gx,gz),[&]{
  ForestTree a;auto r=[&](int salt){return hash01(gx,gz,terrainSeed^(88100+salt));};
