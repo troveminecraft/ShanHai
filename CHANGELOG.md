@@ -1,3 +1,11 @@
+## 0.4.9 — Unreleased
+
+Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.
+
+Broadleaf and birch forests use separate site planners, tree geometry and chunk placement modules. Birch stands keep their sparse oak companions, connected branches, shrubs and crown-derived leaf litter. Candidate and model caches remain bounded and owned by each terrain worker.
+
+Saved recipes retain their tree positions, placement order and structure reservation rules. The change preserves world and regional cache formats and uses the existing generation threads.
+
 ## 0.4.8 — Unreleased
 
 Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.
