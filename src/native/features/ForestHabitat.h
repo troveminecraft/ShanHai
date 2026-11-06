@@ -4,6 +4,10 @@
 #include "../Surface.h"
 
 namespace nativegen::features {
+inline bool forestTreeKept(int x,int z,uint32_t seed,bool forestDesign) {
+    return !forestDesign || hash01(x,z,seed^51971)<.75;
+}
+
 inline bool forestLandHabitat(Surface const& surface) {
     return forest_capabilities::biome(surface.biome) && !surface.kind && !surface.lake && !surface.river
         && surface.water < surface.height && surface.lava < surface.height

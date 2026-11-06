@@ -80,6 +80,18 @@ target("special_forest_models")
     add_files("special_forest_models.cpp")
 target_end()
 
+target("broadleaf_boundaries")
+    set_kind("binary")
+    add_packages("nlohmann_json")
+    add_files("broadleaf_boundaries.cpp")
+target_end()
+
+target("birch_boundaries")
+    set_kind("binary")
+    add_packages("nlohmann_json")
+    add_files("birch_boundaries.cpp")
+target_end()
+
 target("basin_mangroves")
     set_kind("binary")
     add_packages("nlohmann_json")
