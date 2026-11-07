@@ -15,6 +15,8 @@
 #include "mc/server/commands/CommandParameterData.h"
 #include "mc/network/ConnectionRequest.h"
 #ifdef KARMA_CLIENT
+#include "LocateBiomeSuggestions.h"
+#include "mc/client/gui/screens/IntellisenseHandler.h"
 #include "mc/server/commands/AutoCompleteInformation.h"
 #include "mc/server/commands/AutoCompleteOption.h"
 #include "mc/locale/I18n.h"

@@ -29,6 +29,8 @@ try {
 } finally { Pop-Location }
 $bin = Join-Path $build 'windows/x64/release'
 $cases = @(
+    @{Name='biome_catalog'; Args=@()},
+    @{Name='locate_biome_suggestions'; Args=@()},
     @{Name='world_startup'; Args=@()},
     @{Name='landform_refresh'; Args=@((Join-Path $output 'inputs/positive.json'))},
     @{Name='elevation_profile'; Args=@()},

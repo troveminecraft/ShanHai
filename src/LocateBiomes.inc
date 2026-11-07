@@ -1,8 +1,12 @@
-// Only a mountains&seas world's biome enum is replaced. Structure locating
-// and ordinary worlds retain the game's command handling.
+// Reserve ordinals for the mountains&seas biome executor. The Windows client
+// advertises these IDs in a separate enum attached to locate's biome argument.
 constexpr int ModBiomeEnumBase=0x4000;
 bool modBiomeWorld(Level const* level){
+#ifdef KARMA_CLIENT
+ return active&&publishedSession.load()->belongsTo(level);
+#else
  return active&&level&&bedrock_compat::levelName(level->getLevelData())==worldName;
+#endif
 }
 bool locateChinese(CommandOrigin const& origin){
  if(auto* entity=origin.getEntity();entity&&entity->isPlayer()){
@@ -39,26 +43,32 @@ LL_STATIC_HOOK(LocateBiomeSetup,ll::memory::HookPriority::Normal,&LocateCommand:
   if(enumName.empty()||found==registry.mEnumLookup.end())throw std::runtime_error("locate biome enum missing");
   auto index=found->second;
   auto& enumeration=registry.mEnums.at(index);
+  auto const& all=terrain_runtime::biome_catalog::entries();
+  auto ourEntry=[&](auto const& value){
+   auto slot=value.second-ModBiomeEnumBase;
+   return slot<all.size()&&value.first<registry.mEnumValues.size()
+       &&terrain_runtime::biome_catalog::find(registry.mEnumValues[value.first])==static_cast<int>(slot);
+  };
   // A reused registry must not retain a previous mod world's candidates.
-  std::erase_if(enumeration.values,[](auto const& value){
-   return value.second>=ModBiomeEnumBase&&value.second<ModBiomeEnumBase+terrain_runtime::biome_catalog::entries().size();
-  });
+  std::erase_if(enumeration.values,ourEntry);
   if(!modBiomeWorld(&level))return;
   auto session=publishedSession.load();
   std::vector<std::pair<std::string,uint64>> values;
-  auto const& all=terrain_runtime::biome_catalog::entries();
   bool elevation=session->nativeData.at("config").value("elevationRevision",0)>=1;
   for(size_t i=0;i<all.size();++i)
    if(terrain_runtime::biome_catalog::available(all[i],metadata.at("biomeNames").size(),elevation))
     values.emplace_back(all[i].id(),ModBiomeEnumBase+i);
   auto originalValues=enumeration.values;
   auto type=enumeration.type;auto parse=enumeration.parse;
+#ifndef KARMA_CLIENT
   enumeration.values.clear();
+#endif
   try{registry._addEnumValuesInternal(enumName,values,type,parse);}
   catch(...){registry.mEnums.at(index).values=std::move(originalValues);throw;}
   session->bind(&level);
   Json registered=Json::array();for(auto const& value:registry.mEnums.at(index).values)
-   registered.push_back({{"name",registry.mEnumValues.at(value.first)},{"value",value.second}});
+   if(ourEntry(value))
+    registered.push_back({{"name",registry.mEnumValues.at(value.first)},{"value",value.second}});
   std::ofstream(Base/"biome-command-catalog.json")<<Json{{"world",worldName},{"enum",enumName},{"entries",registered}}.dump(2);
   log().info("Registered {} peakarma biome candidates for {}",values.size(),worldName);
  }catch(std::exception const&e){log().error("Biome command catalog registration failed: {}",e.what());}
@@ -125,15 +135,57 @@ void tickBiomeLocate(Level& level){
 }
 
 #ifdef KARMA_CLIENT
-LL_TYPE_INSTANCE_HOOK(LocateBiomeDescriptions,ll::memory::HookPriority::Normal,CommandRegistry,
- &CommandRegistry::getAutoCompleteOptions,std::unique_ptr<AutoCompleteInformation>,
- CommandOrigin const& commandOrigin,std::string const& commandLine,uint cursor) {
- auto result=origin(commandOrigin,commandLine,cursor);
- if(!result)return result;
+namespace locate_suggestions = terrain_runtime::locate_suggestions;
+
+bool advertisesModLocate(CommandRegistry const& registry) {
+ auto signature=registry.mSignatures.find("locate");
+ if(signature==registry.mSignatures.end())return false;
+ for(auto const& overload:signature->second.overloads)for(auto const& param:overload.params){
+  if(param.mName!="biome")continue;
+  auto symbol=param.mEnumOrPostfixSymbol;
+  auto index=symbol.toIndex();
+  if(!(symbol.mValue&CommandRegistry::Symbol::EnumBit)||index>=registry.mEnums.size())continue;
+  auto const& group=registry.mEnums[index];
+  if(group.name.starts_with(locate_suggestions::enumPrefix))return true;
+  // A server running an earlier release advertises the same IDs under "Biome".
+  if(std::any_of(group.values.begin(),group.values.end(),[&](auto const& value){
+   return value.first<registry.mEnumValues.size()&&registry.mEnumValues[value.first]==locate_suggestions::catalogMarker;
+  }))return true;
+ }
+ return false;
+}
+
+LL_TYPE_INSTANCE_HOOK(LocateBiomeCommandPacket,ll::memory::HookPriority::Normal,CommandRegistry,
+ &CommandRegistry::serializeAvailableCommands,AvailableCommandsPacket) {
+ auto packet=origin();
+ if(active.load()){
+  using Symbol=CommandRegistry::Symbol;
+  locate_suggestions::scopeAdvertisedEnum(packet,Symbol::EnumBit,Symbol::NonTerminalBit-1);
+ }
+ return packet;
+}
+
+LL_TYPE_INSTANCE_HOOK(LocateBiomeDescriptions,ll::memory::HookPriority::Normal,IntellisenseHandler,
+ &IntellisenseHandler::_getAutoCompleteOptions,std::unique_ptr<AutoCompleteInformation>,
+ CommandOrigin const& commandOrigin,std::string const& commandLine,uint cursor,CommandRegistry& registry,bool playerMention) {
+ auto result=origin(commandOrigin,commandLine,cursor,registry,playerMention);
+ if(!result||playerMention)return result;
+ auto& options=*result->possibilities;
+ bool editing=locate_suggestions::editingBiome(commandLine,cursor);
+ // Nested commands already use the scoped enum. Keep their localized descriptions.
+ if(!editing&&std::none_of(options.begin(),options.end(),[](auto const& option){
+  return locate_suggestions::optionId(*option.tabCompleteText).starts_with("peakarma:")
+      || locate_suggestions::optionId(*option.visualText).starts_with("peakarma:");
+ }))return result;
+ // The local save marker is validated before activation. A remote client can
+ // identify the same catalogue from the command grammar sent by its server.
+ if(!active.load()&&!advertisesModLocate(registry))return result;
+ if(editing)locate_suggestions::hideVanilla(options);
+ if(options.empty())return result;
  bool zh=terrain_runtime::biome_catalog::chinese(*getI18n().getCurrentLanguage()->mCode);
- for(auto& option:*result->possibilities){
-  int id=terrain_runtime::biome_catalog::find(*option.tabCompleteText);
-  if(id<0)id=terrain_runtime::biome_catalog::find(*option.visualText);
+ for(auto& option:options){
+  int id=terrain_runtime::biome_catalog::find(locate_suggestions::optionId(*option.tabCompleteText));
+  if(id<0)id=terrain_runtime::biome_catalog::find(locate_suggestions::optionId(*option.visualText));
   if(id<0)continue;
   auto const& biome=terrain_runtime::biome_catalog::entries()[id];
   option.description=biome.title(zh)+" — "+biome.description(zh);
@@ -145,6 +197,7 @@ void biomeLocateHooks(terrain_runtime::HookTransaction& hooks){
  hooks.add<LocateBiomeSetup>("terrain::LocateBiomeSetup");
  hooks.add<LocateModBiome>("terrain::LocateModBiome");
 #ifdef KARMA_CLIENT
+ hooks.add<LocateBiomeCommandPacket>("terrain::LocateBiomeCommandPacket");
  hooks.add<LocateBiomeDescriptions>("terrain::LocateBiomeDescriptions");
 #endif
 }
@@ -152,5 +205,6 @@ void biomeLocateUnhook(){
  clearBiomeLocate();LocateModBiome::unhook();LocateBiomeSetup::unhook();
 #ifdef KARMA_CLIENT
  LocateBiomeDescriptions::unhook();
+ LocateBiomeCommandPacket::unhook();
 #endif
 }
