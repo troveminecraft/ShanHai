@@ -47,6 +47,8 @@
 #include "features/LegacyStructures.h"
 #include "features/LegacyStructureSites.h"
 #include "features/LegacySmallTreeSites.h"
+#include "features/LegacyNaturalFeatures.h"
+#include "features/LargeBoulders.h"
 #include <chrono>
 #include <unordered_set>
 namespace nativegen {
@@ -103,7 +105,7 @@ class Engine {
  #include "WetDryEcology.inc"
  #include "SpecialForests.inc"
  #include "CanopyForests.inc"
- #include "LargeBoulders.inc"
+ features::LargeBoulders largeBoulders{terrainSeed};
  #include "ForestMushrooms.inc"
  #include "DesertEcology.inc"
  #include "UndergroundEcology.inc"
@@ -214,25 +216,22 @@ public:
  }return rows;}
  J inspectStandEdge(int x,int z){auto s=field.surface(x+32768,z+32768,false);int f=forestFamily(s);return J{{"family",f},{"interior",f?forestInterior(x+32768,z+32768,f):0.}};}
  J inspectBirchOaks(int x,int z,int size){J rows=J::array();for(auto const&t:birchOaks(x+32768,z+32768,size)){J cells=J::array();for(auto const&p:t->cells)cells.push_back({p.x-32768,p.y,p.z-32768,p.block});auto const&a=t->site;rows.push_back({{"x",a.x-32768},{"z",a.z-32768},{"height",a.height},{"ground",a.ground},{"cells",cells}});}return rows;}
+ void naturalFeatures(int x0,int z0,std::span<Structure const> structures,std::span<SmallTree const> trees,
+                      std::span<uint16_t> blocks,std::array<Surface,256>const& surfaces) {
+  features::NaturalTerrainView source{field,nativeReservations};
+  auto forestHabitat=[this](Surface const& surface) {
+   return coniferHabitat(surface) || broadleafHabitat(surface) || birchHabitat(surface)
+       || jungleHabitat(surface) || wetDryHabitat(surface);
+  };
+  auto ground=[this](Surface const& surface,int x,int z){return treeGroundAllowed(surface,x,z);};
+  auto nearbyGiants=[this](int x,int z,int size){return giants(x,z,size);};
+  features::writeLegacyNaturalFeatures(x0,z0,Height,terrainSeed,C,profile.terrain.largeStoneForest,structures,trees,
+      source,features::NaturalFeatureEcology{forestHabitat,ground,nearbyGiants},
+      features::LegacyChunkWriter{x0,z0,Height,blocks,surfaces});
+  largeBoulders.write(x0,z0,Height,profile.surface.groundFeatures,blocks,surfaces,source);
+ }
  // Native structure reservations need only the existing forest model and its
  // surface substrate. Do not repeat caves, ores, fluids or terrain serialization.
- template<class Put,class Structures,class Trees> void naturalFeatures(int x0,int z0,Put&& put,Structures const& ss,Trees const& ts){
- // Natural small features use their own world anchors and bounded point count.
- int grid=int(num(C.at("natural"),"grid"));for(int gz=int(std::floor((z0-8)/double(grid)));gz<=int(std::floor((z0+24)/double(grid)));gz++)for(int gx=int(std::floor((x0-8)/double(grid)));gx<=int(std::floor((x0+24)/double(grid)));gx++){
- auto r=[&](int k){return hash01(gx,gz,terrainSeed^k);};int x=int(std::floor((gx+.2+r(502)*.6)*grid)),z=int(std::floor((gz+.2+r(503)*.6)*grid));if(profile.terrain.largeStoneForest&&std::hypot(x-32768-num(C.at("stoneForest"),"centerX"),z-32768-num(C.at("stoneForest"),"centerZ"))<12)continue;auto s=field.surface(x,z,false);int h=s.height;if(s.mushroomZone||forest_capabilities::biome(s.biome)||s.badlands||s.iceHabitat>=.10||s.desert>.15||coniferHabitat(s)||broadleafHabitat(s)||birchHabitat(s)||jungleHabitat(s)||wetDryHabitat(s)||r(501)>num(C.at("natural"),"chance")+s.giant*.25||s.stone>.5||s.kind||h<=33||h>Height-72)continue;bool skip=false;for(auto const&a:giants(x,z,1))if(std::hypot(x-a->x,z-a->z)<a->radius+5){skip=true;break;}for(auto const&a:ss)if(std::abs(x-a.x)<48&&std::abs(z-a.z)<48)skip=true;for(auto const&t:ts)if(std::hypot(x-t.x,z-t.z)<7)skip=true;if(skip||nativeReserved(x,z))continue;int kind=r(504)<.4?0:r(504)<.75?1:2;if(kind&&r(1513)>std::pow(1-s.barren,3))continue;
- if(kind&&(s.biome==3||s.biome==4||s.biome==5||s.biome==11||s.biome==14||s.biome==15||s.biome==16))continue;
- if(!kind){double rx=1.3+r(505)*1.6,rz=1.1+r(506)*1.9,phase=r(509)*6.283185307;int lo=h,hi=h;
-  for(int dz=-3;dz<=3;dz++)for(int dx=-3;dx<=3;dx++){if(dx*dx/(rx*rx)+dz*dz/(rz*rz)>1.4)continue;auto b=field.surface(x+dx,z+dz,false);if(b.water>b.height||b.lava>b.height){skip=true;break;}lo=std::min(lo,b.height);hi=std::max(hi,b.height);}
-  if(skip||hi-lo>3)continue;
-  for(int dz=-3;dz<=3;dz++)for(int dx=-3;dx<=3;dx++){
-   double angle=std::atan2(double(dz),double(dx)),edge=1+.23*std::sin(3*angle+phase)+.12*std::cos(5*angle-phase),q=(dx*dx/(rx*rx)+dz*dz/(rz*rz))/(edge*edge);if(q>=1)continue;
-   auto b=field.surface(x+dx,z+dz,false);int top=roundJS(h+.3+(1.1+r(510)*1.4)*std::sqrt(1-q)+.4*std::sin(dx*1.6+dz+phase));
-   for(int y=b.height+1;y<=top;y++)put(x+dx,y,z+dz,2);
-  }
- }else if(kind==1){if(!treeGroundAllowed(s,x,z))continue;if(std::abs(field.surface(x+2,z,false).height-field.surface(x-2,z,false).height)>2||std::abs(field.surface(x,z+2,false).height-field.surface(x,z-2,false).height)>2)continue;for(int dz=-2;dz<=2;dz++)for(int dx=-2;dx<=2;dx++)for(int dy=1;dy<=3;dy++)if(dx*dx+dz*dz+(dy-2)*(dy-2)*2<=4.5&&h+dy>field.surface(x+dx,z+dz,false).height)put(x+dx,h+dy,z+dz,11);put(x,h+1,z,10);
- }else{int axis=r(507)<.5?0:1,len=3+int(r(508)*4),lo=1000,hi=-1000;for(int i=0;i<len;i++){int g=field.surface(x+(axis==0?i:0),z+(axis==1?i:0),false).height;lo=std::min(lo,g);hi=std::max(hi,g);}if(hi-lo>1)continue;for(int i=0;i<len;i++)put(x+(axis==0?i:0),hi+1,z+(axis==1?i:0),axis==0?25:26);}
- }
- }
  std::vector<uint16_t> vegetationChunk(int cx,int cz,bool includeGiants=false){
   if(!(field.unbounded()?terrain_bounds::gameContainsChunk(cx,cz):terrain_bounds::containsChunk(cx,cz)))throw std::out_of_range("Native vegetation bounds");
   int x0=32768+cx*16,z0=32768+cz*16;std::array<Surface,256> surfaces;
@@ -248,7 +247,7 @@ public:
   features::prepareGiantModels(gs,keepTree,[&](Giant& tree){model(tree);});
   features::writeFootprintGiants(gs,keepTree,put);
  }
-  naturalFeatures(x0,z0,put,ss,ts);largeBoulderFeatures(x0,z0,raw,surfaces);
+  naturalFeatures(x0,z0,ss,ts,raw,surfaces);
   coniferEcology(x0,z0,raw,surfaces,ss,ts);broadleafForest(x0,z0,raw,surfaces);birchForest(x0,z0,raw,surfaces);
   jungleEcology(x0,z0,raw,surfaces);wetDryEcology(x0,z0,raw,surfaces);specialForests(x0,z0,raw,surfaces);cliffSideTrees(x0,z0,raw,surfaces);forestMushrooms(x0,z0,raw,surfaces);surfaceFlora(x0,z0,raw,surfaces,true);return raw;
  }
@@ -277,7 +276,7 @@ public:
    features::prepareGiantModels(gs,keepTree,[&](Giant& tree){model(tree);});
    features::writeTerrainGiants(gs,keepTree,put);
   });
-  sequence.run<Stage::NaturalFeatures>([&]{naturalFeatures(x0,z0,put,ss,ts);largeBoulderFeatures(x0,z0,raw,surfaces);});
+  sequence.run<Stage::NaturalFeatures>([&]{naturalFeatures(x0,z0,ss,ts,raw,surfaces);});
   sequence.run<Stage::Plains>([&]{plainsEcology(x0,z0,raw,surfaces,ss);});
   sequence.run<Stage::Conifer>([&]{{auto t=clock();coniferEcology(x0,z0,raw,surfaces,ss,ts);forestMs[0]=std::chrono::duration<double,std::milli>(clock()-t).count();}});
   sequence.run<Stage::Broadleaf>([&]{{auto t=clock();broadleafForest(x0,z0,raw,surfaces);forestMs[1]=std::chrono::duration<double,std::milli>(clock()-t).count();}});

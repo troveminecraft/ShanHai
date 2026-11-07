@@ -30,14 +30,16 @@ struct ForestEcologyTest {
   // including features crossing chunk edges. No hand-written boulder mesh.
   data.erase("regionalGeneration");Engine e(data);e.field.skinCache=Cache<uint64_t,Surface>(131072);
   Surface s;s.height=140;s.water=s.lava=-32768;s.biome=7;s.T=.6;s.H=.5;
-  for(int z=-16;z<272;++z)for(int x=-16;x<272;++x)e.field.skinCache.get(key2(x,z),[&]{return s;});
-  // Keep only fully surveyed candidates inside the fixture.
-  for(int z=-1;z<=4;++z)for(int x=-1;x<=4;++x)if(x<0||z<0||x>3||z>3)
-   e.largeBoulders.get(key2(x,z),[]{return Engine::LargeBoulder{};});
+  Surface outside=s;outside.kind=1;
+  // Adjacent owner cells select anchors in [-48,-17] or [272,303].
+  // Give them unsuitable ground through the same survey used in generation.
+  for(int z=-48;z<304;++z)for(int x=-48;x<304;++x)
+   e.field.skinCache.get(key2(x,z),[&]{return x>=0&&x<256&&z>=0&&z<256?s:outside;});
   int rocks=0,highest=0,columns=0;std::map<std::pair<int,int>,std::vector<uint16_t>> chunks;
   auto draw=[&](int x,int z){std::vector<uint16_t> raw(256*e.Height);std::array<Surface,256> surface;surface.fill(s);
    for(int i=0;i<256;++i)raw[i*e.Height+204]=4;
-   e.largeBoulderFeatures(x,z,raw,surface);return raw;};
+   e.largeBoulders.write(x,z,e.Height,e.profile.surface.groundFeatures,raw,surface,
+                         features::NaturalTerrainView{e.field,e.nativeReservations});return raw;};
   for(int z=0;z<256;z+=16)for(int x=0;x<256;x+=16){auto raw=draw(x,z);
    for(int i=0;i<256;++i){bool occupied=false;
     for(int y=141;y<160;++y){auto b=raw[i*e.Height+y+64];if(!b)continue;
