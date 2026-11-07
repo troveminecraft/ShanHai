@@ -67,16 +67,18 @@ BasinSite basinSite(int gx,int gz){return basinSites.get(key2(gx,gz),[&]{
 });}
 struct LandRift {bool valid=false;int size=0;double x=0,z=0,dx=0,dz=0,length=0,width=0,depth=0,phase=0;};
 Cache<uint64_t,LandRift> landRifts{256};
+int landRiftGrid() const { return profile.revision >= 226 ? 1664 : 2304; }
 LandRift landRift(int gx,int gz){return landRifts.get(key2(gx,gz),[&]{
  LandRift r;auto rnd=[&](int salt){return hash01(gx,gz,terrainSeed^salt);};
- if(!elevationVariants||rnd(62101)>.62)return r;
+ const bool denser = profile.revision >= 226;
+ if(!elevationVariants||rnd(62101)>(denser?.74:.62))return r;
  r.size=rnd(62107)<.45?1:rnd(62107)<.82?2:3;
  r.length=(r.size==1?110:r.size==2?270:570)*(0.8+.4*rnd(62109));
  r.width=landformRefresh?(r.size==1?3.5:r.size==2?5.5:9.):(r.size==1?10:r.size==2?26:52);
  r.depth=landformRefresh?(r.size==1?38:r.size==2?66:104):(r.size==1?26:r.size==2?58:110);
  r.phase=rnd(62111)*6.283185307179586;r.dx=std::cos(r.phase);r.dz=std::sin(r.phase);
  for(int attempt=0;attempt<4;++attempt){
-  r.x=(gx+.3+.4*rnd(62103+attempt*20))*2304;r.z=(gz+.3+.4*rnd(62105+attempt*20))*2304;
+  r.x=(gx+.3+.4*rnd(62103+attempt*20))*landRiftGrid();r.z=(gz+.3+.4*rnd(62105+attempt*20))*landRiftGrid();
   bool valid=true;
   for(auto const&p:regionalProtected)if(p.radius>=0&&std::hypot(r.x-p.x,r.z-p.z)<p.radius+r.length+100)valid=false;
   for(int i=-4;i<=4&&valid;++i){double X=r.x+r.dx*i*r.length/4+32768,Z=r.z+r.dz*i*r.length/4+32768;
@@ -118,9 +120,14 @@ void elevationRelief(Surface&s,double&height,int wx,int wz){
   }
  }
  if(s.basinWeight>0)return;
- gx=int(std::floor(x/2304));gz=int(std::floor(z/2304));
+ const int riftGrid=landRiftGrid();
+ // The longest axis is 684 blocks; the centreline plus its banks can
+ // deviate by up to 51. Their combined reach is less than 688 blocks.
+ // Anchors start 30% inside an owner. Include the full reach at seams.
+ const int overhang=profile.revision>=226 ? 688-int(.30*riftGrid) : 100;
+ gx=int(std::floor(x/riftGrid));gz=int(std::floor(z/riftGrid));
  for(int b=gz-1;b<=gz+1;++b)for(int a=gx-1;a<=gx+1;++a){
-  if(x<a*2304-100||x>(a+1)*2304+100||z<b*2304-100||z>(b+1)*2304+100)continue;
+  if(x<a*riftGrid-overhang||x>(a+1)*riftGrid+overhang||z<b*riftGrid-overhang||z>(b+1)*riftGrid+overhang)continue;
   auto r=landRift(a,b);if(!r.valid)continue;
   double dx=x-r.x,dz=z-r.z,u=dx*r.dx+dz*r.dz;
   if(std::abs(u)>=r.length)continue;
@@ -142,6 +149,7 @@ J elevationInventory(int lo,int hi){
  if(hi<lo||int64_t(hi)-lo>100000)throw std::runtime_error("Elevation inventory range too wide");
  J out={{"basins",J::array()},{"rifts",J::array()}};if(!elevationVariants)return out;
  for(int z=int(std::floor(double(lo)/basinGrid()));z<=int(std::floor(double(hi)/basinGrid()));++z)for(int x=int(std::floor(double(lo)/basinGrid()));x<=int(std::floor(double(hi)/basinGrid()));++x){auto b=basinSite(x,z);if(b.valid)out["basins"].push_back({{"x",b.x},{"z",b.z},{"radiusX",b.rx},{"radiusZ",b.rz},{"floor",b.floor},{"rim",b.rim},{"mangrove",b.mangrove}});}
- for(int z=int(std::floor(lo/2304.));z<=int(std::floor(hi/2304.));++z)for(int x=int(std::floor(lo/2304.));x<=int(std::floor(hi/2304.));++x){auto r=landRift(x,z);if(r.valid)out["rifts"].push_back({{"x",r.x},{"z",r.z},{"size",r.size},{"halfLength",r.length},{"halfWidth",r.width},{"depth",r.depth},{"dx",r.dx},{"dz",r.dz}});}
+ const double riftGrid=landRiftGrid();
+ for(int z=int(std::floor(lo/riftGrid));z<=int(std::floor(hi/riftGrid));++z)for(int x=int(std::floor(lo/riftGrid));x<=int(std::floor(hi/riftGrid));++x){auto r=landRift(x,z);if(r.valid)out["rifts"].push_back({{"x",r.x},{"z",r.z},{"size",r.size},{"halfLength",r.length},{"halfWidth",r.width},{"depth",r.depth},{"dx",r.dx},{"dz",r.dz}});}
  return out;
 }

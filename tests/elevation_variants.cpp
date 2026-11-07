@@ -5,6 +5,31 @@
 #include <iostream>
 namespace nativegen {
 struct ElevationVariantsTest {
+ static std::array<int,3> countInlandRifts(Field& field,int lo,int hi){
+  std::array<int,3> counts{};
+  const int grid=field.landRiftGrid();
+  const int first=int(std::floor(double(lo)/grid)),last=int(std::floor(double(hi)/grid));
+  for(int z=first;z<=last;++z)for(int x=first;x<=last;++x){
+   auto r=field.landRift(x,z);
+   if(!r.valid||r.x<lo||r.x>hi||r.z<lo||r.z>hi)continue;
+   assert(r.size>=1&&r.size<=3&&r.width<=9&&r.depth>=38);
+   ++counts[r.size-1];
+  }
+  return counts;
+ }
+ static void riftDistribution(J data){
+  data["config"]["elevationRevision"]=2;
+  data["version"]="karma-terrain-2.225.0-native-agent-a";
+  Field oldField(data);
+  J updated=data;updated["version"]="karma-terrain-2.226.0-native-agent-a";
+  Field newField(updated);
+  assert(oldField.landRiftGrid()==2304&&newField.landRiftGrid()==1664);
+  auto before=countInlandRifts(oldField,-12288,12287),after=countInlandRifts(newField,-12288,12287);
+  for(int i=0;i<3;++i)assert(after[i]>0);
+  int oldCount=before[0]+before[1]+before[2],newCount=after[0]+after[1]+after[2];
+  assert(oldCount>0&&newCount>oldCount);
+  std::cout<<J{{"riftAreaSide",24576},{"v225",before},{"v226",after}}.dump()<<'\n';
+ }
  static void verify(J data){
   data["config"].update(J{{"elevationRevision",1},{"landscapeRevision",3},{"seaLevel",100},{"generatedMaxYExclusive",512},{"mountainPeakY",480}});
   Engine engine(data);auto& f=engine.field;
@@ -26,6 +51,7 @@ struct ElevationVariantsTest {
   for(int i=0;i<256;++i){wet[i].height=90;wet[i].water=100;wet[i].snowCover=1;raw[i*576+164]=8;}
   engine.variantSnowCover(32768,32768,raw,wet);
   for(int i=0;i<256;++i)assert(raw[i*576+164]==9&&raw[i*576+165]==0);
+  riftDistribution(data);
   std::cout<<"PASS 29 parent substrates, frozen water, hot core exclusion, glacier edge 512/768/1024 and altitude type\n";
  }
 };
