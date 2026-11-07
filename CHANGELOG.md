@@ -1,3 +1,11 @@
+## 0.4.13 — Unreleased
+
+Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.
+
+- Ore exposure queries at the solid outer edge of a cave group can read an empty cave mask without surveying the remote cave controls. An ore pass stores only the neighbouring surface columns it actually samples.
+- Structure reservations now prepare vegetation removals across all intersecting pieces before submitting the block volume. Snow-covered plants, waterlogged roots and creaking-heart block entities follow the primary blocks retained by that submission.
+- Rocks, shrubs and fallen trunks share their placement rules between full generation and structure vegetation checks.
+
 ## 0.4.12 — Unreleased
 
 Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.

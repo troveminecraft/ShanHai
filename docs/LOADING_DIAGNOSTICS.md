@@ -1,6 +1,8 @@
 # Loading and crash diagnostics
 
-Version 0.4.12 records each Windows local-world session in a separate `mods/mountains&seas/diagnostics/sessions/` directory. The session header includes the mod version, game line, seed, world path, process ID, and start time.
+Version 0.4.13 records each Windows local-world session in a separate `mods/mountains&seas/diagnostics/sessions/` directory. The session header includes the mod version, game line, seed, world path, process ID, and start time.
+
+The structure performance snapshot counts `completionHintMisses` when a completed prefill cannot retain its optional hint. Decoration then checks the reservations again. `prefillDiagnosticFailures` counts exceptions raised by the diagnostic callback after a successful native submission. The deferred writer maintains its own I/O failure counters. Native submission failures continue through the structure failure report.
 
 A background writer records a heartbeat every 500 ms, including active task spans, recently completed spans, OS thread IDs, parent span IDs, chunk coordinates, memory use, page faults, and process CPU time. It reads copied diagnostic data only; it never accesses Minecraft world objects. The main thread contributes a status snapshot once per second during the first three minutes, then once per five seconds. `statusAgeUs` shows when that snapshot stops advancing. Four rotating event files retain up to roughly 64 MiB per session. Capacity drops and write failures are counted; this is a bounded flight recorder, not an exhaustive trace of every native operation.
 

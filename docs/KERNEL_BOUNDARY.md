@@ -1,6 +1,6 @@
 # Terrain kernel and world ownership
 
-The 0.4.1–0.4.12 refactors keep frozen recipe semantics, including the current 2.225 recipe. The runtime modules below separate ownership and selected algorithms. Native structure planning runs under the host's stage lock.
+The 0.4.1–0.4.13 refactors keep frozen recipe semantics, including the current 2.225 recipe. The runtime modules below separate ownership and selected algorithms. Native structure planning runs under the host's stage lock.
 
 `src/kernel/xmake.lua` builds the SDK-free `terrain-kernel` static library. BDS terrain, BDS structures, Windows LL and `native-worldgen-check` link it. `TerrainKernel.h` exposes values and operations; `src/native/Engine.h` and `Field.h` remain internal algorithm implementations. Direct implementation access in regression tests is intentional, to compare the compiled facade against the previous entry point.
 
@@ -62,6 +62,10 @@ Windows `client.cpp`, `Worldgen.cpp` and the structure adapter compile separatel
 | `runtime/StructureTemplateLoad.h` | Visits native templates in the order required by each family and validates their dimensions through the level's manager. The host owns the manager and publishes readiness after the group finishes loading. |
 | `native/features/LegacyStructureSites.h` and `LegacySmallTreeSites.h` | One worker owns the 512-entry building-site cache. Both range enumeration and exclusion queries visit the same grid. Small trees borrow the terrain, structure exclusions, forest and giant-tree queries during selection. |
 | `native/features/UndergroundStrata.h` | Paints one column's stone from the sampled geology. The highest possible displaced lower band bounds the deep-rock scan. Mountain strata above Y120 use their own range. |
+| `native/features/LegacyNaturalFeatures.h` and `LargeBoulders.h` | Draw rocks, shrubs, logs and boulders into the supplied chunk. Boulder candidates retain their 256-entry worker cache. Each written boulder column checks current reservations. |
+| `native/features/OreSurfaceHalo.h` | Holds the 64 cardinal neighbour columns an ore pass can reach. Each column is sampled on its first successful lookup. The ore writer still asks the terrain for the material at each distinct block position. |
+| `runtime/StructurePrefillEdits.h` | Records pending clears across every vegetation reservation on one caller-owned block volume. Repeated visits read pending cells as air. The native submission follows the last stage check, and a successful return permits the completion hint. |
+| `runtime/GeneratedBlockEffects.h` | Filters extra layers and creaking-heart placement against the primary states left in the submitted volume. A snow-covered tall plant also needs its matching upper half. |
 | `runtime/StructurePlanState.h` | Owns village, scattered and extra plan maps. The host supplies live handles and retains its native lock. Ordered retirement, rejected-plan retention, temporary exchange and separate release phases share one contract. |
 | `runtime/StructureStartOwnership.h` | Transfers each prepared start to its audit or native owner before exposing its pointer. A failed transfer rolls back pending population anchors. The native feature cache retains its own mutex. |
 | `runtime/StructureTemplateWarmup.h` and `StructureTemplateSources.h` | Hold readiness for the active world and enumerate the selected groups' archives or names. The level thread loads them under the stage lock. World release clears readiness after work has drained. |
@@ -87,11 +91,17 @@ Registry shutdown first drains structure tasks under the existing lifecycle. Ext
 
 The request registry has a 4,096-entry bound. Admission to it precedes the existing calculator lease. Its producer rechecks the decoded cache, reads disk or generates, then publishes the decoded result before completing the shared future. Duplicate callers receive the same result or exception. Capacity waits and same-key waits are separate from generation time. Producers must not recursively request this registry or wait on an indirect request from another thread. Shutdown drains callers before clearing it.
 
-Native structure writes remain protected by the existing stage lock. Prefill and decoration are tracked before resources are released. BDS refuses live hot-disable of either runtime. Generation errors that could leave partially written chunks retain the existing stop/pause protection; returning an empty chunk or marking failed decoration complete would corrupt saved generation state. Reducing the scope of these failures requires transactional native-write/rollback evidence and is not completed here.
+Native structure plans and decoration use the existing stage lock. Prefill and decoration are tracked before world resources are released. In prefill, all groups accumulate removals in a bitset on the caller's private block volume. A late planning or allocation failure discards those removals. Once native submission begins, Bedrock can already have changed its chunk. A native error propagates through the existing generation failure path and the hook does not replay the submission. After a successful submission, a completion-hint allocation failure uses the normal decoration recheck. BDS refuses live hot-disable of either runtime.
 
-Native structure starts, template manager operations and shared plan maps still use the host's stage lock. Remaining work includes the other legacy feature callbacks, recovery for interrupted native writes with proven rollback and attribution of slow generation or scheduling in the matching game host.
+Native structure starts, template manager operations and shared plan maps use the host's stage lock. Bedrock owns live block and block-entity writes once placement starts. The safe discard boundary for a private block volume ends at native submission. World entry, exploration, lighting and visible chunk availability are measured in the matching game host.
+
+Slow structure lock events retain the most recent 32 records and the 16 longest holds in fixed storage. Recording a slow event during unlock requires no heap allocation. The diagnostic reader copies a snapshot before serializing it.
+
+Each cavern group verifies that its spans and their padding fit inside an 18-block margin. A whole chunk contained in that solid margin can use a zero mask with clear thermal flags. A request for the interior or for the group inventory still constructs and validates the group. A failure in that construction is reported when it first becomes necessary.
 
 ## Reproducible checks
+
+`legacy_natural_features` checks rock, shrub, log and boulder writes across chunk boundaries. `raised_caverns` checks the outer solid margin and interior cave masks. `ore_writer` exercises cardinal surface lookup and exception retry. `structure_prefill_recovery` injects failures before and during submission. `generated_block_effects` verifies primary and secondary layers when reservations remove only part of a run, including a shorter recipe in a taller dimension.
 
 `structure_planning_terrain` covers admission failure, initialization retry, cross-thread prewarming, scoped terrain for two owners and world reload. `structure_template_warmup` checks manager acquisition and registration order when an archive lookup fails. `structure_plan_entry` covers the village center's early exits and exact template biome. `legacy_site_planning` exercises occupied queries, candidate eviction and historic small-tree placement.
 
