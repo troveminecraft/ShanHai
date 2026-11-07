@@ -20,7 +20,7 @@ private:
   std::array<bool,256> thermal{};
   auto& operator[](size_t i){return columns[i];}
  };
- static constexpr int Cell=352,Pitch=704;
+ static constexpr int Cell=352,Pitch=704,SupportMargin=18;
  uint32_t seed;Perlin rock;bool megaEnabled=false,designEnabled=false,lavaBandEnabled=false,moreChasms=false;
  int upperYExclusive=320;bool uplandNetworks=false;
  Cache<uint64_t,std::shared_ptr<Group>> groups{32};
@@ -280,7 +280,7 @@ private:
   // distribute exploration without extending the graph across the whole world.
   // A 704-block group leaves at least 18 blocks of solid margin on each side.
   // These assertions reject parameter drift; no geometry is clipped to tiles.
-  for(auto const&s:g->spans)if(std::min(s.a.p.x,s.b.p.x)-s.pad<gx*Pitch+18||std::max(s.a.p.x,s.b.p.x)+s.pad>(gx+1)*Pitch-18||std::min(s.a.p.z,s.b.p.z)-s.pad<gz*Pitch+18||std::max(s.a.p.z,s.b.p.z)+s.pad>(gz+1)*Pitch-18)throw std::runtime_error("Cave group escaped finite support");
+  for(auto const&s:g->spans)if(std::min(s.a.p.x,s.b.p.x)-s.pad<gx*Pitch+SupportMargin||std::max(s.a.p.x,s.b.p.x)+s.pad>(gx+1)*Pitch-SupportMargin||std::min(s.a.p.z,s.b.p.z)-s.pad<gz*Pitch+SupportMargin||std::max(s.a.p.z,s.b.p.z)+s.pad>(gz+1)*Pitch-SupportMargin)throw std::runtime_error("Cave group escaped finite support");
   // Build bounded chunk indices once per group. A new chunk need not test
   // hundreds of distant room and passage spans to discover it is empty.
   for(size_t i=0;i<g->spans.size();++i){auto const&s=g->spans[i];
@@ -293,7 +293,15 @@ private:
  void setRange(Column&c,int lo,int hi)const{lo=std::max(-56,lo)+64;hi=std::min(upperYExclusive-1,hi)+64;if(lo>hi)return;
   for(int w=lo/64;w<=hi/64;++w){int a=w==lo/64?lo%64:0,b=w==hi/64?hi%64:63;c[w]|=(~uint64_t(0)<<a)&(~uint64_t(0)>>(63-b));}}
  template<class Height> KARMA_NOINLINE std::shared_ptr<Mask> raster(int cx,int cz,Height&height){
-  auto out=std::make_shared<Mask>();int x0=cx*16,z0=cz*16,gx=int(std::floor(x0/double(Pitch))),gz=int(std::floor(z0/double(Pitch)));auto g=group(gx,gz,height);
+  auto out=std::make_shared<Mask>();
+  int x0=cx*16,z0=cz*16,gx=int(std::floor(x0/double(Pitch))),gz=int(std::floor(z0/double(Pitch)));
+  // Every span, including its pad, lies inside the owning group's support.
+  // Empty masks have clear thermal flags; pillars only remove previously set bits.
+  int localX=x0-gx*Pitch, localZ=z0-gz*Pitch;
+  if (localX+15 < SupportMargin || localX > Pitch-SupportMargin ||
+      localZ+15 < SupportMargin || localZ > Pitch-SupportMargin)
+   return out;
+  auto g=group(gx,gz,height);
   std::vector<Span const*> nearby;for(int id:g->bins[(cz-gz*44)*44+cx-gx*44]){auto const&s=g->spans[id];if(std::max(s.a.p.x,s.b.p.x)+s.pad>=x0&&std::min(s.a.p.x,s.b.p.x)-s.pad<=x0+15&&std::max(s.a.p.z,s.b.p.z)+s.pad>=z0&&std::min(s.a.p.z,s.b.p.z)-s.pad<=z0+15)nearby.push_back(&s);}
   if(nearby.empty())return out;
   std::array<double,256> wall{},floor{},roof{};std::array<int,256> lo{},hi{};lo.fill(upperYExclusive);hi.fill(-64);

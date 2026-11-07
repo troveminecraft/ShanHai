@@ -2,6 +2,7 @@
 #include "../Noise.h"
 #include "../Surface.h"
 #include "../OreCluster.h"
+#include "OreSurfaceHalo.h"
 #include "../../WorldBounds.h"
 #include "../../rules/HighMountainUnderground.h"
 
@@ -41,13 +42,13 @@ KARMA_NOINLINE void vanillaOreProfiles(int x0,int z0,OreOptions options,
  for(int i=0;i<256;++i){auto const&s=surfaces[i];bool drip=condition(2,s,i);
   eligibility[i]=uint8_t(1|(condition(1,s,i)?2:0)|(drip?4:8)|((s.biome==15||(s.biome>=26&&s.biome<=28))?16:0));anyEligibility|=eligibility[i];
  }
- std::array<Surface,324> halo{};std::array<bool,324> known{};
+ OreSurfaceHalo halo;
  auto isAir=[&](int x,int y,int z){
   if(y<-64||y>Height-65)return false;
   if(x0+x-32768<terrain_bounds::MinBlock||x0+x-32768>terrain_bounds::MaxBlock||z0+z-32768<terrain_bounds::MinBlock||z0+z-32768>terrain_bounds::MaxBlock)return true;
   if(x>=0&&x<16&&z>=0&&z<16)return raw[(z*16+x)*Height+y+64]==0;
-  int i=(z+1)*18+x+1;if(!known[i]){halo[i]=sampleSurface(x0+x,z0+z);known[i]=true;}
-  return finalAir(halo[i],x0+x,y,z0+z);
+  auto const& surface = halo.get(x,z,[&]{return sampleSurface(x0+x,z0+z);});
+  return finalAir(surface,x0+x,y,z0+z);
  };
  // Only neighbouring anchors whose finite cluster intersects this chunk are
  // replayed. There are no neighbour loads or order-dependent cross writes.

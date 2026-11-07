@@ -5,6 +5,35 @@
 namespace {
 using Caves=nativegen::CavernGroups;
 void require(bool ok,char const*message){if(!ok)throw std::runtime_error(message);}
+void solidGroupMargin() {
+ Caves caves(13,true,true,true,true,512,true);
+ int reads=0;
+ auto missing=[&](int,int)->double {++reads;throw std::runtime_error("missing cave height");};
+ Caves::Column empty{};
+ for (int origin : {-704,0,704}) {
+  for (int offset : {0,15,688,703}) {
+   for (int transverse : {0,16,128,686,703}) {
+    require(caves.column(origin+offset,origin+transverse,missing)==empty && !caves.thermalColumn(),
+            "outer X chunk acquired cave or thermal contents");
+    require(caves.column(origin+transverse,origin+offset,missing)==empty && !caves.thermalColumn(),
+            "outer Z chunk acquired cave or thermal contents");
+   }
+  }
+ }
+ require(reads==0,"proven solid chunks built a distant cave group");
+ for (int x : {-687,686,721}) {
+  // These chunks partially overlap the support. Even the individual point
+  // outside support still follows the full chunk's build and retry policy.
+  bool failed=false;
+  try { caves.column(x,96,missing); }
+  catch(std::runtime_error const& error){failed=std::string_view(error.what())=="missing cave height";}
+  require(failed,"partly supported chunk bypassed its first real group load");
+  int before=reads;
+  auto hill=[&](int,int){++reads;return 220.;};
+  caves.column(x,96,hill);
+  require(reads>before,"failed interior mask was cached");
+ }
+}
 template<class Height> uint64_t legacyFingerprint(Caves&caves,Height height){
  uint64_t hash=14695981039346656037ULL;
  for(int z=-704;z<704;z+=11)for(int x=-704;x<704;x+=11){
@@ -30,6 +59,7 @@ template<class Height> std::array<int,3> crossing(Caves&caves,nativegen::J const
 }
 
 int main(){try{
+ solidGroupMargin();
  require(Caves(13).maxYExclusive()==320,"default changed legacy ceiling");
  bool rejected=false;try{Caves invalid(13,false,false,false,false,513);}catch(std::invalid_argument const&){rejected=true;}
  require(rejected,"unsupported height accepted");

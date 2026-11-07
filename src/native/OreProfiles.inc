@@ -18,7 +18,7 @@ KARMA_NOINLINE void oreProfiles(int x0,int z0,std::vector<uint16_t>&raw,std::arr
                                     std::array<double,256>const&rockField,std::array<double,256>const&habitat){
  int gx0=(x0-32768)/16,gz0=(z0-32768)/16,top=-57;
  for(auto const&s:surfaces)if(s.volcanic<=.01&&!s.vent&&s.scarp<=.01)top=std::max(top,s.height-5);
- std::array<Surface,324> halo{};std::array<bool,324> known{};
+ features::OreSurfaceHalo halo;
  auto isAir=[&](int x,int y,int z){
   if(y<-64||y>Height-65)return false;
   // Outside the supported map BDS builds void. Do not invent a solid halo
@@ -26,9 +26,8 @@ KARMA_NOINLINE void oreProfiles(int x0,int z0,std::vector<uint16_t>&raw,std::arr
   if(oreBoundaryAir&&(x0+x-32768<terrain_bounds::MinBlock||x0+x-32768>terrain_bounds::MaxBlock||
                       z0+z-32768<terrain_bounds::MinBlock||z0+z-32768>terrain_bounds::MaxBlock))return true;
   if(x>=0&&x<16&&z>=0&&z<16)return raw[(z*16+x)*Height+y+64]==0;
-  int i=(z+1)*18+x+1;
-  if(!known[i]){halo[i]=field.surface(x0+x,z0+z,false);known[i]=true;}
-  return finalTerrainOres?finalOreAir(halo[i],x0+x,y,z0+z):field.material(halo[i],x0+x,y,z0+z)==0;
+  auto const& surface = halo.get(x,z,[&]{return field.surface(x0+x,z0+z,false);});
+  return finalTerrainOres?finalOreAir(surface,x0+x,y,z0+z):field.material(surface,x0+x,y,z0+z)==0;
  };
  for(int gz=gz0-1;gz<=gz0+1;++gz)for(int gx=gx0-1;gx<=gx0+1;++gx){
   int batch=0;
