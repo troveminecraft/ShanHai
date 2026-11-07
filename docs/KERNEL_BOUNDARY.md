@@ -1,6 +1,6 @@
 # Terrain kernel and world ownership
 
-The 0.4.1–0.4.11 refactors keep frozen recipe semantics, including the current 2.225 recipe. The runtime modules below separate ownership and selected algorithms. Native structure planning runs under the host's stage lock.
+The 0.4.1–0.4.12 refactors keep frozen recipe semantics, including the current 2.225 recipe. The runtime modules below separate ownership and selected algorithms. Native structure planning runs under the host's stage lock.
 
 `src/kernel/xmake.lua` builds the SDK-free `terrain-kernel` static library. BDS terrain, BDS structures, Windows LL and `native-worldgen-check` link it. `TerrainKernel.h` exposes values and operations; `src/native/Engine.h` and `Field.h` remain internal algorithm implementations. Direct implementation access in regression tests is intentional, to compare the compiled facade against the previous entry point.
 
@@ -58,6 +58,10 @@ Windows `client.cpp`, `Worldgen.cpp` and the structure adapter compile separatel
 | `native/features/LavaFlows.h` | Decodes the four historical overflow formats into chunk-local columns and reservoirs. The worker's Field validates the natural pool during setup. Generation reads only the target chunk's list. |
 | `runtime/VillageJigsawScope.h` | Binds native piece capture and growth limits to one synchronous start. Each candidate owns its factory until its start is released. Ordered lots stage clones and population flags before the native bounds pass. |
 | `runtime/PlanningHeightScope.h` | Binds height hooks to the caller's Field and thread. A nested plan can create its own cache or borrow the outer cache for that Field. Temporary Field swaps isolate caches and counters through exception unwinding. |
+| `runtime/StructurePlanningTerrain.h` | Owns one world's recipe, biome names, regional context, planning Field and village settings. Admission publishes prepared state. Scoped atlas and audit queries borrow their Field on the current thread and restore the enclosing binding on exit. |
+| `runtime/StructureTemplateLoad.h` | Visits native templates in the order required by each family and validates their dimensions through the level's manager. The host owns the manager and publishes readiness after the group finishes loading. |
+| `native/features/LegacyStructureSites.h` and `LegacySmallTreeSites.h` | One worker owns the 512-entry building-site cache. Both range enumeration and exclusion queries visit the same grid. Small trees borrow the terrain, structure exclusions, forest and giant-tree queries during selection. |
+| `native/features/UndergroundStrata.h` | Paints one column's stone from the sampled geology. The highest possible displaced lower band bounds the deep-rock scan. Mountain strata above Y120 use their own range. |
 | `runtime/StructurePlanState.h` | Owns village, scattered and extra plan maps. The host supplies live handles and retains its native lock. Ordered retirement, rejected-plan retention, temporary exchange and separate release phases share one contract. |
 | `runtime/StructureStartOwnership.h` | Transfers each prepared start to its audit or native owner before exposing its pointer. A failed transfer rolls back pending population anchors. The native feature cache retains its own mutex. |
 | `runtime/StructureTemplateWarmup.h` and `StructureTemplateSources.h` | Hold readiness for the active world and enumerate the selected groups' archives or names. The level thread loads them under the stage lock. World release clears readiness after work has drained. |
@@ -75,7 +79,9 @@ Plan retirement checks villages, scattered plans and extras in that order. Null 
 
 Village and mansion readiness checks run before a candidate acquires a cache node. Scattered candidates acquire their node before initialization and bounds checks. Recursive lookups and ordinary rejections reuse that node. When a checkpoint, fragment rule or owner transfer throws, the exception propagates to the host. The cached result retains its diagnostic data and has an empty start pointer. Durable checkpoints follow the existing world policy. Village site selection and final layout both sample the same nine positions in row order. Windows warms village and fossil templates when a world opens. The mansion planner requires a warm mansion group, which the Windows startup sequence currently omits.
 
-The temporary audit copies its recipe and validates its spacing options before swapping the live input and Field. This also permits the audit to receive the live input itself as its recipe. A failed setup unwinds the temporary height scope with the original Field still bound.
+The temporary audit copies its recipe and validates village settings before binding its Field and regional context to the calling thread. A catalog can borrow its own Field inside that scope. Workers warming regions outside the stage lock retain the active world's recipe and context through their admitted task. Shutdown drains those tasks before releasing the context. Structure bounds checks before task admission read the world's published unbounded flag.
+
+The point biome adapter resolves registered biomes from the ordered names read at world initialization. Reloading the world refreshes that list. Village template selection rejects an invalid center before querying its nine neighbours. The layout survey retains its original neighbour order and preserves the precise biome identifier when two biomes share a village style.
 
 Registry shutdown first drains structure tasks under the existing lifecycle. Extra plans are cleared before private delegates. Later, borrowed feature bindings are invalidated, only mod-owned native registry entries are removed, and the ownership tracker is cleared last. A removal exception leaves tracking intact, matching the existing retry state. The registry state neither acquires the stage lock nor invents a new scheduling policy; callers retain that responsibility.
 
@@ -83,9 +89,11 @@ The request registry has a 4,096-entry bound. Admission to it precedes the exist
 
 Native structure writes remain protected by the existing stage lock. Prefill and decoration are tracked before resources are released. BDS refuses live hot-disable of either runtime. Generation errors that could leave partially written chunks retain the existing stop/pause protection; returning an empty chunk or marking failed decoration complete would corrupt saved generation state. Reducing the scope of these failures requires transactional native-write/rollback evidence and is not completed here.
 
-The remaining work includes further extraction of legacy feature callbacks and native planner/template dependencies, scoped recovery for proven rollback-safe failures, and measured native scheduling/loading optimization. The shared planning Field, village templates and native starts require the existing stage lock. Removing it without replacing those shared mutable dependencies is unsafe. A static library or more translation units alone does not make runtime generation faster.
+Native structure starts, template manager operations and shared plan maps still use the host's stage lock. Remaining work includes the other legacy feature callbacks, recovery for interrupted native writes with proven rollback and attribution of slow generation or scheduling in the matching game host.
 
 ## Reproducible checks
+
+`structure_planning_terrain` covers admission failure, initialization retry, cross-thread prewarming, scoped terrain for two owners and world reload. `structure_template_warmup` checks manager acquisition and registration order when an archive lookup fails. `structure_plan_entry` covers the village center's early exits and exact template biome. `legacy_site_planning` exercises occupied queries, candidate eviction and historic small-tree placement.
 
 `structure_planning_height` covers nesting, Field swaps, sampling failures and thread isolation. `legacy_vegetation_writer` exercises both giant-write policies and the historical small trees and buildings. `sparse_recipe_geometry` exercises all four overflow formats, overlapping grotto intervals, concurrent publication and same-seed recipe isolation through the kernel.
 

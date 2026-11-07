@@ -1,3 +1,11 @@
+## 0.4.12 — Unreleased
+
+Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.
+
+Structure surveys and the structure atlas now use terrain and village settings local to the calling thread. Other chunk workers continue reading the current world's recipe during a survey. Scattered structure candidates reuse the biome names loaded when the world opens.
+
+Village selection shares its terrain survey across the template and layout rules. Historic building and small-tree placement use independent modules. Underground geology skips heights above the reach of its lower rock bands.
+
 ## 0.4.11 — Unreleased
 
 Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.
