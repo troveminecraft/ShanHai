@@ -96,6 +96,17 @@ int auditVolumeHeight(Dimension&dimension){
  auto const&range=bedrock_compat::heightRange(dimension);
  return terrain_runtime::BuildHeight::nativeVolumeHeight(range.mMin,range.mMax,planningTerrain.field()->generationHeight());
 }
+std::vector<Biome const*> nativeCaptureBiomes(Dimension& dimension, char const* missing = "Native capture biome missing") {
+    auto const& names = planningTerrain.biomeNames();
+    std::vector<Biome const*> result;
+    result.reserve(names.size());
+    for (auto const& name : names) {
+        auto biome = dimension.getBiomeRegistry().lookupByName("minecraft:" + name);
+        if (!biome) throw std::runtime_error(missing);
+        result.push_back(&*biome);
+    }
+    return result;
+}
 void auditFillChunk(LevelChunk&c,std::vector<uint8_t>const&bytes,std::vector<Block const*>const&palette,VegetationPair*vegetation){
  if(bytes.size()<260||bytes[0]!=75||bytes[1]!=87||(bytes[2]!=50&&bytes[2]!=51)||bytes[3]!=0)throw std::runtime_error("Audit terrain encoding mismatch");
  int height=auditVolumeHeight(bedrock_compat::dimension(c)),generatedHeight=planningTerrain.field()->generationHeight();
@@ -112,15 +123,26 @@ void auditFillChunk(LevelChunk&c,std::vector<uint8_t>const&bytes,std::vector<Blo
   for(auto p:plants)data[bedrock_compat::volumeIndex(volume,BlockPos{p.column%16,p.y,p.column/16})]=snow;
  }
  if(vegetation)filterVegetationVolume(volume,bedrock_compat::position(c),*vegetation);
- J metadata;std::ifstream((terrainFolder()/"terrain.json"))>>metadata;std::vector<Biome const*> biomes;for(std::string name:metadata["biomeNames"]){auto b=bedrock_compat::dimension(c).getBiomeRegistry().lookupByName("minecraft:"+name);if(!b)throw std::runtime_error("Audit biome missing");biomes.push_back(b);}
+ auto biomes=nativeCaptureBiomes(bedrock_compat::dimension(c),"Audit biome missing");
  ChunkVolume::VolumeOf<Biome> biomeVolume;biomeVolume.mNumSubChunks=height/16;std::vector<Biome const*> sub(4096);for(int x=0;x<16;++x)for(int z=0;z<16;++z)for(int y=0;y<16;++y)sub[(x<<8)|(z<<4)|y]=biomes.at(bytes[4+z*16+x]);biomeVolume.mSubChunkVectors.assign(height/16,sub);bedrock_compat::setBiomes(c,biomeVolume);
  c.setBlockVolume(volume,0);c.setPreWorldGenHeightMap(volume.computeHeightMap());c.recomputeHeightMap(true);
- // A vegetation reservation may clear the snow cell; do not restore a
- // secondary plant into that cleared construction space.
- for(auto p:plants)if(data[bedrock_compat::volumeIndex(volume,BlockPos{p.column%16,p.y,p.column/16})]==snow)
-  c.setExtraBlock(ChunkBlockPos{BlockPos{p.column%16,int(p.y)-64,p.column/16},-64},*palette[p.block],nullptr);
+ auto primary = [&](int x,int y,int z){return data[bedrock_compat::volumeIndex(volume,BlockPos{x,y,z})];};
+ terrain_runtime::placeRetainedSnowPlants(plants, snow, palette, primary, [&](auto p) {
+     c.setExtraBlock(ChunkBlockPos{BlockPos{p.column%16,int(p.y)-64,p.column/16},-64},*palette[p.block],nullptr);
+ });
  // Match the production secondary-water layer without scheduling real ticks.
- offset=260;for(int col=0;col<256;++col){unsigned count=word(),y=0;for(unsigned i=0;i<count;++i){unsigned n=word(),id=word();if(id==49||id==50||(id>=56&&id<=60))for(unsigned k=0;k<n;++k)c.setExtraBlock(ChunkBlockPos{BlockPos{col%16,int(y+k)-64,col/16},-64},*palette[8],nullptr);y+=n;}}
+ offset=260;
+ for(int col=0;col<256;++col){
+  unsigned count=word(),y=0;
+  for(unsigned i=0;i<count;++i){
+   unsigned n=word(),id=word();
+   if(terrain_runtime::carriesGeneratedWater(id))
+    terrain_runtime::visitRetainedRun(col,y,n,palette[id],primary,[&](int offsetY){
+        c.setExtraBlock(ChunkBlockPos{BlockPos{col%16,offsetY-64,col/16},-64},*palette[8],nullptr);
+    });
+   y+=n;
+  }
+ }
 }
 // RuinedPortalPiece is a whole-feature native program, not a clipped template:
 // it tests one owner chunk and also spreads terrain outside that chunk.
@@ -130,12 +152,11 @@ void fillPortalGround(LevelChunk&c,std::vector<Block const*>const&palette){
  // complete vegetation/ore/landscape decoration pass for 36 neighbours.
  int height=auditVolumeHeight(bedrock_compat::dimension(c)),generatedHeight=planningTerrain.field()->generationHeight();
  std::vector<Block const*> data(16*height*16,palette[0]);bedrock_compat::Volume volume({data.data(),data.data()+data.size()},16,height,16,*palette[0],-64);
- J metadata;std::ifstream((terrainFolder()/"terrain.json"))>>metadata;std::vector<Biome const*> biomes;for(std::string name:metadata["biomeNames"]){auto b=bedrock_compat::dimension(c).getBiomeRegistry().lookupByName("minecraft:"+name);if(!b)throw std::runtime_error("Portal biome missing");biomes.push_back(&*b);}
+ auto biomes=nativeCaptureBiomes(bedrock_compat::dimension(c),"Portal biome missing");
  std::vector<Biome const*> sub(4096);auto cp=bedrock_compat::position(c);
  for(int z=0;z<16;++z)for(int x=0;x<16;++x){int wx=cp.x*16+x+32768,wz=cp.z*16+z+32768;auto s=planningTerrain.field()->surface(wx,wz);std::vector<uint16_t> column(generatedHeight);std::fill_n(column.begin(),4,uint16_t(1));planningTerrain.field()->materialColumn(s,wx,wz,generatedHeight-65,column.data());for(int y=0;y<generatedHeight;++y)data[bedrock_compat::volumeIndex(volume,BlockPos{x,y,z})]=palette.at(column[y]);for(int y=0;y<16;++y)sub[(x<<8)|(z<<4)|y]=biomes.at(s.biome);}
  ChunkVolume::VolumeOf<Biome> biomeVolume;biomeVolume.mNumSubChunks=height/16;biomeVolume.mSubChunkVectors.assign(height/16,sub);bedrock_compat::setBiomes(c,biomeVolume);c.setBlockVolume(volume,0);c.setPreWorldGenHeightMap(volume.computeHeightMap());c.recomputeHeightMap(true);
 }
-std::vector<Biome const*> nativeCaptureBiomes(Dimension&d){J metadata;std::ifstream((terrainFolder()/"terrain.json"))>>metadata;std::vector<Biome const*>result;for(std::string name:metadata["biomeNames"]){auto b=d.getBiomeRegistry().lookupByName("minecraft:"+name);if(!b)throw std::runtime_error("Native capture biome missing");result.push_back(&*b);}return result;}
 void fillSharedCaptureGround(LevelChunk&c,std::vector<Block const*>const&palette,std::vector<Biome const*>const&biomes){
  int height=auditVolumeHeight(bedrock_compat::dimension(c));
  auto cp=bedrock_compat::position(c);auto ground=worldgen_rules::buildFrozenCaptureGround(*planningTerrain.field(),{cp.x,cp.z});std::vector<Block const*>data(16*height*16,palette[0]);bedrock_compat::Volume volume({data.data(),data.data()+data.size()},16,height,16,*palette[0],-64);std::vector<Biome const*>sub(4096);

@@ -53,6 +53,8 @@
 #include "runtime/NativeStructureRegistryState.h"
 #include "runtime/StructurePlanState.h"
 #include "runtime/StructurePlanningTerrain.h"
+#include "runtime/StructurePrefillEdits.h"
+#include "runtime/GeneratedBlockEffects.h"
 #include "runtime/StructureTemplateLoad.h"
 #include "runtime/StructureTemplateWarmup.h"
 #include "runtime/StructureStartOwnership.h"

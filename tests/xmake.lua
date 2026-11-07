@@ -414,6 +414,13 @@ target("legacy_site_planning")
     add_packages("nlohmann_json")
     add_files("legacy_site_planning.cpp")
 target_end()
+for _, name in ipairs({"generated_block_effects", "structure_prefill_recovery", "legacy_natural_features"}) do
+    target(name)
+        set_kind("binary")
+        add_packages("nlohmann_json")
+        add_files(name .. ".cpp")
+    target_end()
+end
 target("structure_planning_terrain")
     set_kind("binary")
     add_deps("terrain-kernel")

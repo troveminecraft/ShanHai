@@ -25,46 +25,34 @@ ReservationAreas pieceReservations(StructureStart const &start) {
             areas.push_back(*area);
     return areas;
 }
-unsigned applyVegetationDifference(BlockVolume const &volume, std::vector<uint16_t> const &before,
-                                   std::vector<uint16_t> const &after) {
+using PrefillEdits = terrain_runtime::StructurePrefillEdits<Block>;
+std::span<Block const*> prefillVolumeStorage(BlockVolume const& volume) {
+    return terrain_runtime::prefillStorage(volume.mBlocks->mBegin, volume.mBlocks->mEnd,
+                                          volume.mWidth, volume.mHeight, volume.mDepth, volume.mDimensionBottom);
+}
+
+Block const* prefillAir() {
     auto air = Block::tryGetFromRegistry("minecraft:air");
     if (!air)
         throw std::runtime_error("Air block unavailable during structure prefill");
-    unsigned count = 0;
-    auto data = volume.mBlocks->mBegin;
-    int height=worldgen_rules::vegetationColumnHeight(before,after);
-    if(volume.mWidth!=16||volume.mDepth!=16||volume.mHeight<height||
-       (volume.mHeight!=384&&volume.mHeight!=576)||volume.mDimensionBottom!=-64)
-        throw std::runtime_error("Structure prefill native volume height mismatch");
-    worldgen_rules::visitVegetationReservations(before,after,[&](int x,int y,int z,int previous,int reserved){
-                auto idx = bedrock_compat::volumeIndex(volume,BlockPos{x, y, z});
-                if (!worldgen_rules::structureReservationRemoves(previous, reserved,
-                                                                 data[idx]->getTypeName()))
-                    return;
-                data[idx] = air;
-                ++count;
-                if (y+1 < volume.mHeight) {
-                    auto above = bedrock_compat::volumeIndex(volume,BlockPos{x, y + 1, z});
-                    if (data[above]->getTypeName() == "minecraft:snow_layer") {
-                        data[above] = air;
-                        ++count;
-                    }
-                }
-    });
-    return count;
+    return &*air;
 }
-// The explicit memory-audit command already owns the planning lock.
-unsigned filterVegetationVolume(BlockVolume const &volume, ChunkPos cp, VegetationPair &pair) {
+
+unsigned planVegetationDifference(PrefillEdits& edits, BlockVolume const& volume,
+                                  std::vector<uint16_t> const& before, std::vector<uint16_t> const& after) {
+    return edits.plan(before, after,
+        [&](int x, int y, int z) { return bedrock_compat::volumeIndex(volume, BlockPos{x, y, z}); },
+        [](Block const& block) -> decltype(auto) { return block.getTypeName(); });
+}
+
+// The explicit memory audit owns the planning lock and an isolated volume.
+unsigned filterVegetationVolume(BlockVolume const& volume, ChunkPos cp, VegetationPair& pair) {
     auto before = pair.normal->vegetationChunk(cp.x, cp.z);
     auto after = pair.reserved->vegetationChunk(cp.x, cp.z);
-    return applyVegetationDifference(volume, before, after);
-}
-unsigned filterVegetationVolume(BlockVolume const &volume, ChunkPos cp,
-                                std::vector<ReservationAreas> const &groups) {
-    return structureVegetation.filterChunk(planningTerrain.recipe(), planningTerrain.context(), cp.x, cp.z, groups,
-        [&](auto const& before, auto const& after) {
-            return applyVegetationDifference(volume, before, after);
-        });
+    PrefillEdits edits(prefillVolumeStorage(volume), volume.mHeight, prefillAir());
+    auto cleared = planVegetationDifference(edits, volume, before, after);
+    edits.commitBuffer();
+    return cleared;
 }
 LL_TYPE_INSTANCE_HOOK(StructurePrefill, ll::memory::HookPriority::Normal, LevelChunk,
                       &LevelChunk::setBlockVolume, void, BlockVolume const &volume, uint yOffset) {
@@ -80,8 +68,9 @@ LL_TYPE_INSTANCE_HOOK(StructurePrefill, ll::memory::HookPriority::Normal, LevelC
     }
     auto work=structureTasks.enter();
     // Vanilla void initialization precedes the custom terrain buffer.
-    if (volume.mBlocks->mBegin[bedrock_compat::volumeIndex(volume,BlockPos{0, 0, 0})]->getTypeName() !=
-        "minecraft:bedrock") {
+    auto storage = prefillVolumeStorage(volume);
+    auto bottom = bedrock_compat::volumeIndex(volume, BlockPos{0, 0, 0});
+    if (terrain_runtime::prefillBlockAt(storage, bottom).getTypeName() != "minecraft:bedrock") {
         origin(volume, yOffset);
         return;
     }
@@ -113,6 +102,7 @@ LL_TYPE_INSTANCE_HOOK(StructurePrefill, ll::memory::HookPriority::Normal, LevelC
         origin(volume, yOffset);
         return;
     }
+    std::string_view failurePhase = "prefill";
     try {
         worldgen_rules::StructureStageSiteScope site(0,cp.x,cp.z);
         std::vector<ReservationAreas> groups;
@@ -163,26 +153,40 @@ LL_TYPE_INSTANCE_HOOK(StructurePrefill, ll::memory::HookPriority::Normal, LevelC
         std::erase_if(groups,[](auto const& areas){return areas.empty();});
         if (!groups.empty()) {
             auto began = std::chrono::steady_clock::now();
-            auto cleared = filterVegetationVolume(volume, cp, groups);
-            structureVegetation.markFiltered(cp.x, cp.z, [] {
-                if (structureStageFailed)
-                    throw std::runtime_error("Structure generation paused during prefill");
-            }, [&] {
-            if (prefillLogRows++ < 2048)
-                terrain_runtime::DeferredDiagnosticLine(folder / "structure-prefill.jsonl")
-                    << J{{"chunk", {cp.x, cp.z}},
-                         {"cleared", cleared},
-                         {"plans", groups.size()},
-                         {"ms",
-                          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began)
-                              .count()}}
-                           .dump()
-                    << '\n';
-            });
+            PrefillEdits edits(storage, volume.mHeight, prefillAir());
+            unsigned cleared = structureVegetation.filterChunk(planningTerrain.recipe(), planningTerrain.context(),
+                cp.x, cp.z, groups, [&](auto const& before, auto const& after) {
+                    return planVegetationDifference(edits, volume, before, after);
+                });
+            double filterMs = 0;
+            edits.submit(
+                [] {
+                    if (structureStageFailed)
+                        throw std::runtime_error("Structure generation paused during prefill");
+                },
+                [&] {
+                    failurePhase = "prefill-native-volume";
+                    filterMs = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - began).count();
+                    origin(volume, yOffset);
+                },
+                [&] {
+                    failurePhase = "prefill-completion";
+                    // The outer terrain fill is still executing here. It can
+                    // only release the chunk to decoration after we return.
+                    structureVegetation.markFiltered(cp.x, cp.z, [&] {
+                        if (prefillLogRows++ < 2048)
+                            terrain_runtime::DeferredDiagnosticLine(folder / "structure-prefill.jsonl")
+                                << J{{"chunk", {cp.x, cp.z}}, {"cleared", cleared},
+                                     {"plans", groups.size()}, {"ms", filterMs}}.dump()
+                                << '\n';
+                    });
+                });
+            return;
         }
     } catch (std::exception const &e) {
         ++stageErrors;
-        reportStructureFailure("prefill", e, std::array<int,2>{bedrock_compat::position(*this).x,bedrock_compat::position(*this).z});
+        reportStructureFailure(failurePhase, e, std::array<int,2>{bedrock_compat::position(*this).x,bedrock_compat::position(*this).z});
         // Generate's failure handler stops the process instead of saving an
         // unfiltered terrain buffer as successful, permanently losing structures.
         throw;

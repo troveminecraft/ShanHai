@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <deque>
 #include <mutex>
+#include <new>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -87,12 +88,27 @@ template <class Key, size_t Capacity> class BoundedHints {
 
   public:
     void insert(Key key) {
-        if (!keys.insert(key).second)
+        auto [insertedKey, added] = keys.insert(key);
+        if (!added)
             return;
-        order.push_back(std::move(key));
+        try {
+            order.push_back(std::move(key));
+        } catch (...) {
+            keys.erase(insertedKey);
+            throw;
+        }
         while (order.size() > Capacity) {
             keys.erase(order.front());
             order.pop_front();
+        }
+    }
+    // Missing a completion hint makes decoration recheck the reservation.
+    bool tryInsert(Key const& key) {
+        try {
+            insert(key);
+            return true;
+        } catch (std::bad_alloc const&) {
+            return false;
         }
     }
     size_t erase(Key const &key) {
@@ -122,14 +138,36 @@ struct StructureStageSiteScope {
     StructureStageSiteScope(int phase,int x,int z){structureStageSite=StructureStageSite{phase,x,z};}
     ~StructureStageSiteScope(){structureStageSite=previous;}
 };
-class StructureStageMutex {
-    using Clock = std::chrono::steady_clock;
+template<class Clock>
+class TimedStructureStageMutex {
+    using Sample = std::array<int64_t, 5>;
+    static constexpr int64_t slowUs = 100'000;
     std::mutex mutex;
-    Clock::time_point acquired;
+    typename Clock::time_point acquired;
     uint64_t currentWaitUs=0;
     std::mutex slowMutex;
-    std::deque<std::array<int64_t,5>> slowSites;
-    std::vector<std::array<int64_t,5>> longestHolds;
+    std::array<Sample, 32> recent{};
+    std::array<Sample, 16> longest{};
+    size_t first = 0, recentCount = 0, longestCount = 0;
+
+    // Called under slowMutex with the native stage still held. Both histories
+    // use fixed storage, including insertion when the windows are already full.
+    void record(Sample const& sample) noexcept {
+        recent[(first + recentCount) % recent.size()] = sample;
+        if (recentCount < recent.size())
+            ++recentCount;
+        else
+            first = (first + 1) % recent.size();
+
+        if (sample[4] < slowUs) return;
+        auto where = std::upper_bound(longest.begin(), longest.begin() + longestCount, sample[4],
+                                      [](int64_t hold, Sample const& old) { return hold > old[4]; });
+        if (where == longest.end()) return;
+        if (longestCount < longest.size()) ++longestCount;
+        auto end = longest.begin() + longestCount;
+        std::move_backward(where, end - 1, end);
+        *where = sample;
+    }
 
   public:
     std::atomic_uint64_t acquisitions{0}, waitNanos{0}, holdNanos{0};
@@ -153,22 +191,40 @@ class StructureStageMutex {
     }
     void unlock() {
         auto holdUs=std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-acquired).count();
-        if((holdUs>=100000||currentWaitUs>=100000)&&structureStageSite){
-            auto c=*structureStageSite;std::lock_guard lock(slowMutex);
-            if(slowSites.size()==32)slowSites.pop_front();
-            slowSites.push_back({c.phase,c.x,c.z,int64_t(currentWaitUs),holdUs});
-            if(holdUs>=100000){
-                longestHolds.push_back({c.phase,c.x,c.z,int64_t(currentWaitUs),holdUs});
-                std::sort(longestHolds.begin(),longestHolds.end(),[](auto const&a,auto const&b){return a[4]>b[4];});
-                if(longestHolds.size()>16)longestHolds.resize(16);
-            }
+        if ((holdUs >= slowUs || currentWaitUs >= slowUs) && structureStageSite) {
+            auto site = *structureStageSite;
+            std::lock_guard lock(slowMutex);
+            record({site.phase, site.x, site.z, int64_t(currentWaitUs), holdUs});
         }
         holdLatency.observe(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-acquired).count());
         holdNanos += std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - acquired).count();
         mutex.unlock();
     }
-    auto slowSnapshot(){std::lock_guard lock(slowMutex);return slowSites;}
-    auto longestSnapshot(){std::lock_guard lock(slowMutex);return longestHolds;}
-    void clearSlowSites(){std::lock_guard lock(slowMutex);slowSites.clear();longestHolds.clear();}
+    std::deque<Sample> slowSnapshot() {
+        decltype(recent) copy;
+        size_t count;
+        {
+            std::lock_guard lock(slowMutex);
+            count = recentCount;
+            for (size_t i = 0; i < count; ++i)
+                copy[i] = recent[(first + i) % recent.size()];
+        }
+        return {copy.begin(), copy.begin() + count};
+    }
+    std::vector<Sample> longestSnapshot() {
+        decltype(longest) copy;
+        size_t count;
+        {
+            std::lock_guard lock(slowMutex);
+            count = longestCount;
+            std::copy_n(longest.begin(), count, copy.begin());
+        }
+        return {copy.begin(), copy.begin() + count};
+    }
+    void clearSlowSites() {
+        std::lock_guard lock(slowMutex);
+        first = recentCount = longestCount = 0;
+    }
 };
+using StructureStageMutex = TimedStructureStageMutex<std::chrono::steady_clock>;
 } // namespace worldgen_rules

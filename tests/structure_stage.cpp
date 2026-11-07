@@ -23,8 +23,71 @@ void check(bool ok, char const *reason) {
     if (!ok)
         throw std::runtime_error(reason);
 }
+
+struct StageTestClock {
+    using duration = std::chrono::microseconds;
+    using time_point = std::chrono::time_point<StageTestClock, duration>;
+    inline static time_point current{};
+    inline static duration afterNextRead{};
+    static time_point now() noexcept {
+        auto result = current;
+        current += std::exchange(afterNextRead, duration::zero());
+        return result;
+    }
+};
+
+void checkSlowSites() {
+    using Clock = StageTestClock;
+    using Sample = std::array<int64_t, 5>;
+    worldgen_rules::TimedStructureStageMutex<Clock> mutex;
+    std::deque<Sample> recent;
+    std::vector<Sample> longest;
+    auto sample = [&](int id, int64_t wait, int64_t hold, bool hasSite = true) {
+        std::optional<worldgen_rules::StructureStageSiteScope> site;
+        if (hasSite) site.emplace(id % 4, id, -id);
+        Clock::afterNextRead = Clock::duration(wait);
+        mutex.lock();
+        Clock::current += Clock::duration(hold);
+        mutex.unlock();
+
+        Sample row{id % 4, id, -id, wait, hold};
+        if (hasSite && (hold >= 100000 || wait >= 100000)) {
+            recent.push_back(row);
+            if (recent.size() > 32) recent.pop_front();
+        }
+        if (hasSite && hold >= 100000) {
+            longest.push_back(row);
+            std::stable_sort(longest.begin(), longest.end(), [](auto const& a, auto const& b) { return a[4] > b[4]; });
+            if (longest.size() > 16) longest.resize(16);
+        }
+        check(mutex.slowSnapshot() == recent && mutex.longestSnapshot() == longest, "incorrect stage lock history");
+    };
+    sample(0, 99999, 99999);
+    sample(1, 100000, 0);
+    sample(2, 0, 100000);
+    sample(3, 2000000, 3000000, false);
+    for (int id = 4; id < 108; ++id) {
+        // Multiple full ring wraps, late larger holds and repeated equal values.
+        sample(id, id % 3 == 0 ? 150000 : 0, 99999 + (id * 13) % 27);
+    }
+    auto savedRecent = mutex.slowSnapshot();
+    auto savedLongest = mutex.longestSnapshot();
+    mutex.clearSlowSites();
+    check(mutex.slowSnapshot().empty() && mutex.longestSnapshot().empty(), "clearing retained old lock samples");
+    check(savedRecent == recent && savedLongest == longest, "snapshot changed after clear");
+    check(mutex.try_lock(), "slow release kept the native stage locked");
+    {
+        worldgen_rules::StructureStageSiteScope site(1, 7, 9);
+        Clock::current += Clock::duration(100005);
+        mutex.unlock();
+    }
+    check(mutex.slowSnapshot() == std::deque<Sample>{{1, 7, 9, 0, 100005}} &&
+          mutex.longestSnapshot() == std::vector<Sample>{{1, 7, 9, 0, 100005}},
+          "try_lock reused a previous wait or stale sample");
+}
 int main() {
     try {
+        checkSlowSites();
         auto rejected=[](auto action) { try {action();} catch(std::runtime_error const&) {return true;} return false; };
         std::array<uint8_t,13> virtualShort{0x48,0x8b,0x01,0x48,0x8b,0x40,0x50,0x48,0xff,0xe0};
         std::array<uint8_t,13> virtualLong{0x48,0x8b,0x01,0x48,0x8b,0x80,0x68,0x01,0,0,0x48,0xff,0xe0};

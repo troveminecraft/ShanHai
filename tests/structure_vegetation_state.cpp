@@ -70,6 +70,9 @@ int main(int argc, char** argv) {
               "empty reservations unexpectedly allocated work");
         state.markFiltered(-1, 2);
         check(state.consumeFiltered(-1, 2) && !state.consumeFiltered(-1, 2), "completion hint was not one-use");
+        state.markFiltered(4, -7, [] { throw std::runtime_error("diagnostic formatting failed"); });
+        check(state.metrics.prefillDiagnosticFailures == 1 && state.consumeFiltered(4, -7),
+              "optional diagnostics failed a completed native volume");
         state.markFiltered(9, -9);
         State::ReservationCache::Entry entry;
         entry.bounds = std::array{0, 0, 16, 16};
@@ -79,6 +82,8 @@ int main(int argc, char** argv) {
         std::vector<State::Areas> cached;
         check(!state.reservationCache().get({{-2, 0, 0}}, 0, 0, cached), "world close retained a reservation");
         state.metrics.reset();
+        check(state.metrics.prefillDiagnosticFailures == 0 && state.metrics.completionHintMisses == 0,
+              "world activation retained prefill recovery counters");
         check(run() == expected && state.metrics.jobs == chunks.size(), "worker reset changed generation");
         state.clearAfterDrain();
         std::cout << "structure vegetation state matches sequential buffers and preserves native callback thread\n";

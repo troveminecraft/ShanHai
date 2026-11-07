@@ -23,6 +23,7 @@ public:
     struct Metrics {
         std::atomic_uint64_t snapshotHits = 0, snapshotMisses = 0, decorationSkips = 0;
         std::atomic_uint64_t jobs = 0, computeNanos = 0, regionalWarmJobs = 0;
+        std::atomic_uint64_t completionHintMisses = 0, prefillDiagnosticFailures = 0;
         Latency regionalWarmLatency;
 
         void reset() {
@@ -32,6 +33,8 @@ public:
             jobs = 0;
             computeNanos = 0;
             regionalWarmJobs = 0;
+            completionHintMisses = 0;
+            prefillDiagnosticFailures = 0;
             regionalWarmLatency.reset();
         }
     } metrics;
@@ -52,9 +55,12 @@ private:
             if (!normal)
                 normal = std::make_unique<terrain_kernel::Generator>(recipe, Areas{}, true, field.get());
             if (!reserved || areas != next) {
-                reserved = std::make_unique<terrain_kernel::Generator>(
+                auto generator = std::make_unique<terrain_kernel::Generator>(
                     recipe, next, true, field.get(), normal.get());
+                // Copying a larger reservation list can allocate. Keep the
+                // previous generator paired with its key until that succeeds.
                 areas = next;
+                reserved = std::move(generator);
             }
         }
         void clear() {
@@ -77,19 +83,20 @@ public:
 
     ReservationCache& reservationCache() { return reservations; }
 
-    // The native host checks its failed/closing state before recording a hint.
-    void markFiltered(int x, int z) {
+    // Called after the native volume was accepted. A missing hint takes the
+    // existing decoration fallback, and a diagnostic failure only loses a log.
+    template<class Diagnostic>
+    void markFiltered(int x, int z, Diagnostic diagnostic) {
         std::lock_guard guard(filteredMutex);
-        filtered.insert({x, z});
+        if (!filtered.tryInsert({x, z}))
+            ++metrics.completionHintMisses;
+        try {
+            diagnostic();
+        } catch (...) {
+            ++metrics.prefillDiagnosticFailures;
+        }
     }
-    template<class Check, class Diagnostic>
-    void markFiltered(int x, int z, Check check, Diagnostic diagnostic) {
-        std::lock_guard guard(filteredMutex);
-        check();
-        filtered.insert({x, z});
-        // Retains the original bounded diagnostic counter's synchronization.
-        diagnostic();
-    }
+    void markFiltered(int x, int z) { markFiltered(x, z, [] {}); }
     bool consumeFiltered(int x, int z) {
         std::lock_guard guard(filteredMutex);
         return filtered.erase({x, z}) != 0;

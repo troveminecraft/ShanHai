@@ -38,6 +38,7 @@
 #include "WorkerPool.h"
 #include "DerivedCache.h"
 #include "ChunkCodec.h"
+#include "runtime/GeneratedBlockEffects.h"
 #include "BuildHeight.h"
 #include "StreamPlanner.h"
 #include "StreamingBudget.h"
@@ -455,14 +456,14 @@ void fill(LevelChunk& lc,Chunk const& c){
 #else
  BlockVolume volume({blocks.data(),blocks.data()+blocks.size()},16,buildHeight.height(),16,*palette[0],buildHeight.MinY);
 #endif
- terrain_runtime::fillGeneratedBlockVolume(std::span<Block const*>{blocks},std::span<Block const* const>{palette},c,buildHeight,
-  [&](int x,int y,int z){
+ auto volumeIndex = [&](int x, int y, int z) {
 #ifdef SHANHAI_MC_26_51
    return (x*volume.mDepth+z)*volume.mHeight+y;
 #else
    return volume.indexNoBoundsCheck(BlockPos{x,y,z});
 #endif
-  });
+ };
+ terrain_runtime::fillGeneratedBlockVolume(std::span<Block const*>{blocks},std::span<Block const* const>{palette},c,buildHeight,volumeIndex);
  // A void chunk reconstructed by DBChunkStorage can have an empty/moved biome
  // vector while retaining a nonzero stack size. _setBiome(fillY=true) assumes
  // that vector already exists and dereferences it. Replace the whole volume
@@ -477,16 +478,13 @@ void fill(LevelChunk& lc,Chunk const& c){
 #else
  lc.setBiomeFromVolume(biomeVolume);
 #endif
- for(auto const&p:c.snowPlants){
-  if(!coveredSnow)throw std::runtime_error("Unexpected snow layers in frozen recipe");
-#ifdef SHANHAI_MC_26_51
-  blocks[((p.column%16)*16+p.column/16)*volume.mHeight+p.y]=coveredSnow;
-#else
-  blocks[volume.indexNoBoundsCheck(BlockPos{p.column%16,p.y,p.column/16})]=coveredSnow;
-#endif
- }
+ if(!c.snowPlants.empty() && !coveredSnow)throw std::runtime_error("Unexpected snow layers in frozen recipe");
+ for(auto p:c.snowPlants) blocks[volumeIndex(p.column%16,p.y,p.column/16)]=coveredSnow;
  lc.setBlockVolume(volume,0);
- for(auto const&p:c.snowPlants)lc.setExtraBlock(ChunkBlockPos{BlockPos{p.column%16,int(p.y)-64,p.column/16},-64},*palette[p.block],nullptr);
+ auto primary = [&](int x, int y, int z) { return blocks[volumeIndex(x,y,z)]; };
+ terrain_runtime::placeRetainedSnowPlants(c.snowPlants, coveredSnow, palette, primary, [&](auto p) {
+     lc.setExtraBlock(ChunkBlockPos{BlockPos{p.column%16,int(p.y)-64,p.column/16},-64},*palette[p.block],nullptr);
+ });
  // Aquatic plants replace the primary water block but retain source water in
  // Bedrock's secondary layer. Write directly during generation, without ticks.
  int lavaTicks=0;
@@ -494,7 +492,7 @@ void fill(LevelChunk& lc,Chunk const& c){
   // At most eight once-only vanilla queue entries per generated chunk.
   if(b==145&&lavaTicks<8){BlockPos p{bedrock_compat::position(lc).x*16+col%16,y+len-1-64,bedrock_compat::position(lc).z*16+col/16};lc.getTickQueue().addTickToLevelChunk(lc,p,*palette[b],40+lavaTicks*10,0);++lavaTicks;}
 
-  if(b==nativegen::forest_palette::Heart)for(int j=y;j<y+len;++j){
+  if(b==nativegen::forest_palette::Heart)terrain_runtime::visitRetainedRun(col,y,len,palette[b],primary,[&](int j){
    BlockPos p{bedrock_compat::position(lc).x*16+col%16,j-64,bedrock_compat::position(lc).z*16+col/16};
    // Volume writes bypass the normal block-placement actor factory. Register
    // the native actor in the chunk storage so its ticks and save/load belong
@@ -506,10 +504,12 @@ void fill(LevelChunk& lc,Chunk const& c){
 #endif
    if(!actor)throw std::runtime_error("Native creaking-heart block actor creation failed");
    lc._placeBlockEntity(std::move(actor));
-  }
+  });
 
-  if(b!=49&&b!=50&&(b<56||b>60)&&b!=nativegen::forest_palette::WetRoots)return;
-  for(int j=y;j<y+len;j++)lc.setExtraBlock(ChunkBlockPos{BlockPos{col%16,j-64,col/16},-64},*palette[8],nullptr);
+  if(terrain_runtime::carriesGeneratedWater(b))
+   terrain_runtime::visitRetainedRun(col,y,len,palette[b],primary,[&](int j){
+       lc.setExtraBlock(ChunkBlockPos{BlockPos{col%16,j-64,col/16},-64},*palette[8],nullptr);
+   });
  });
  lc.setPreWorldGenHeightMap(volume.computeHeightMap());lc.recomputeHeightMap(true);bedrock_compat::markUnsaved(lc);
  observedMinY=bedrock_compat::heightRange(lc).mMin;observedMaxYExclusive=bedrock_compat::heightRange(lc).mMax;
