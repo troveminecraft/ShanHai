@@ -9,14 +9,45 @@ int main() {
         current["palette"].erase(current["palette"].begin()+179,current["palette"].end());
         current["biomeNames"].erase(current["biomeNames"].begin()+58,current["biomeNames"].end());
         validatePaletteContract(current);
-        auto forest=paletteContract();forest["version"]=current["version"];
-        forest["capabilityProfile"]=forest_capabilities::Modern;
+        auto reject=[](auto const& data) {
+            try {validatePaletteContract(data);}
+            catch(std::exception const&) {return;}
+            throw std::runtime_error("Changed numeric terrain contract was accepted");
+        };
+        auto forestTable=[](std::string_view profile,size_t paletteSize,size_t biomeCount) {
+            auto table=paletteContract();
+            table["capabilityProfile"]=profile;
+            auto& palette=table.at("palette");
+            auto& biomes=table.at("biomeNames");
+            palette.erase(palette.begin()+paletteSize,palette.end());
+            biomes.erase(biomes.begin()+biomeCount,biomes.end());
+            if(profile==forest_capabilities::CommonCanopy)
+                for(size_t id=223;id<239;++id)palette[id]="air";
+            return table;
+        };
+        // Each saved profile pins its numeric IDs independently of later additions.
+        auto modern=forestTable(forest_capabilities::Modern,239,63);
+        validatePaletteContract(modern);
+        auto forest=forestTable(forest_capabilities::Common,223,62);
+        forest["version"]=current["version"];
         validatePaletteContract(forest);
-        forest["capabilityProfile"]=forest_capabilities::Common;
-        auto sizes=contractSizes(forest);
-        forest["palette"].erase(forest["palette"].begin()+sizes["palette"].get<int>(),forest["palette"].end());
-        forest["biomeNames"].erase(forest["biomeNames"].begin()+sizes["biomeNames"].get<int>(),forest["biomeNames"].end());
-        validatePaletteContract(forest);
+        auto commonCanopy=forestTable(forest_capabilities::CommonCanopy,251,62);
+        validatePaletteContract(commonCanopy);
+        auto modernCanopy=forestTable(forest_capabilities::ModernCanopy,251,63);
+        validatePaletteContract(modernCanopy);
+        for(auto oldProfile:{forest_capabilities::Common,forest_capabilities::Modern}){
+            auto mislabeled=modernCanopy;
+            mislabeled["capabilityProfile"]=oldProfile;
+            reject(mislabeled);
+        }
+        for(size_t id=223;id<239;++id){
+            auto unsupportedSlot=commonCanopy;
+            unsupportedSlot["palette"][id]=modernCanopy.at("palette")[id];
+            reject(unsupportedSlot);
+        }
+        // These two poplar log slots name the same block with different axes.
+        std::swap(modern["palette"][224],modern["palette"][225]);
+        reject(modern);
         forest_capabilities::requireHost(forest,false);
         forest["capabilityProfile"]=forest_capabilities::Modern;
         bool unsupported=false;try{forest_capabilities::requireHost(forest,false);}catch(...){unsupported=true;}
@@ -42,11 +73,6 @@ int main() {
             try{validateColumnRun(run[0],run[1],run[2],168);}catch(std::exception const&){rejected=true;}
             if(!rejected)throw std::runtime_error("Invalid fill run accepted");
         }
-        auto reject=[](auto data) {
-            try {validatePaletteContract(data);}
-            catch(std::exception const&) {return;}
-            throw std::runtime_error("Changed numeric terrain contract was accepted");
-        };
         auto data=paletteContract();std::swap(data["palette"][8],data["palette"][9]);reject(data);
         data=paletteContract();data["palette"].erase(0);reject(data);
         data=paletteContract();std::swap(data["biomeNames"][0],data["biomeNames"][1]);reject(data);
