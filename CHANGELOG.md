@@ -1,3 +1,7 @@
+## 0.4.15 — Unreleased
+
+On Windows **1.26.51.01 / LeviLamina 26.51.9**, `/locate biome` suggestions in a mountains&seas world show the `peakarma:` biomes supported by that save's terrain recipe. Chat and Tab completion use the same list. Ordinary worlds use the game's biome list.
+
 ## 0.4.14 — Unreleased
 
 Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.226** for new worlds. Existing worlds use their saved recipes.

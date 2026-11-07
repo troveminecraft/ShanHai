@@ -1,10 +1,10 @@
-# mountains&seas · 山&海 0.4.14
+# mountains&seas · 山&海 0.4.15
 
-作者 **peakarma**。版本 **0.4.14** 适用于 Windows 26.51。新世界使用地形配方 **2.226**，更新冰川水系、寒冷群系、地表建筑和内陆裂谷。已有山海世界继续使用建档时保存的地形配方。
+作者 **peakarma**。版本 **0.4.15** 适用于 Windows 26.51。山海存档中，输入 `/locate biome ` 后会列出当前地形配方支持的 `peakarma:` 群系。新世界使用地形配方 **2.226**。
 
 | Minecraft Windows | LeviLamina 客户端 | 安装包 |
 |---|---|---|
-| 1.26.51.01 | 26.51.9 | `mountains-and-seas-0.4.14-Windows-MC1.26.51.01.zip` |
+| 1.26.51.01 | 26.51.9 | `mountains-and-seas-0.4.15-Windows-MC1.26.51.01.zip` |
 
 本包不适用于 26.20，也不更新 BDS；26.20 保留独立的 0.4.0 包。
 
