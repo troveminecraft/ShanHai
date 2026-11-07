@@ -71,6 +71,38 @@ struct HeadwardWaterfallRegression {
         assert(features::opensOnFrozenCliff(wall,145,mouth));
         wall.glacier=0;assert(!features::opensOnFrozenCliff(wall,145,mouth));
     }
+    static void feedbackRiverClimate(J world) {
+        if(!world.contains("regionalGeneration")||world.at("config").at("seed")!=725795763u)return;
+        world["version"]="karma-terrain-2.226.0-native-agent-a";
+        Field field(world);Engine engine(world,{},false,&field);
+        std::map<std::pair<int,int>,std::vector<uint8_t>> chunks;
+        auto surface=[&](int x,int z,int expectedBiome,int expectedBlock){
+            auto s=field.surface(x+32768,z+32768);
+            assert(s.water>s.height);
+            int cx=int(std::floor(x/16.)),cz=int(std::floor(z/16.)),index=(z-cz*16)*16+x-cx*16;
+            auto [it,inserted]=chunks.try_emplace(std::pair{cx,cz});
+            if(inserted)it->second=engine.chunk(cx,cz);
+            auto const& bytes=it->second;assert(bytes.at(4+index)==expectedBiome);
+            size_t pos=260;int top=-1;
+            for(int i=0;i<=index;++i){
+                int count=bytes.at(pos)|(bytes.at(pos+1)<<8);pos+=2;
+                if(i!=index){pos+=4*count;continue;}
+                int y=-64;
+                for(int k=0;k<count;++k){
+                    int length=bytes.at(pos)|(bytes.at(pos+1)<<8),block=bytes.at(pos+2)|(bytes.at(pos+3)<<8);
+                    pos+=4;if(y<=s.water&&s.water<y+length)top=block;y+=length;
+                }
+            }
+            assert(top==expectedBlock);
+            return s;
+        };
+        auto thin=surface(3006,-4864,18,8);assert(thin.river>0&&!thin.lake&&thin.glacierSnow>0&&thin.glacierSnow<.65);
+        surface(2902,-5091,18,8);
+        auto thick=surface(2986,-4866,47,9);assert(thick.river>0&&!thick.lake&&glacialWaterClimate(thick));
+        surface(1176,-4517,48,9);surface(2446,-6008,18,8);
+        auto inlet=surface(2928,-3840,47,9),lake=surface(2928,-3847,47,9);
+        assert(inlet.river>0&&inlet.lake==1&&lake.river==0&&lake.lake==1&&inlet.water==lake.water);
+    }
     static void narrowCrossing(Field& field) {
         // A one-block channel halfway between old axis probes and beyond the root.
         int X=-96,Z=-64;
@@ -96,10 +128,12 @@ int main(int argc,char** argv) {
     using namespace nativegen;
     try {
         if(argc!=2)return 2;
-        J old;std::ifstream(argv[1])>>old;old.erase("regionalGeneration");
+        J old;std::ifstream(argv[1])>>old;
+        regional::Store store;regional::StoreScope scope(store);
+        HeadwardWaterfallRegression::feedbackRiverClimate(old);
+        old.erase("regionalGeneration");
         old["version"]="karma-terrain-2.225.0-native-agent-a";
         J next=old;next["version"]="karma-terrain-2.226.0-native-agent-a";
-        regional::Store store;regional::StoreScope scope(store);
         Field before(old),after(next);
         HeadwardWaterfallRegression::headwall();
         HeadwardWaterfallRegression::coldWater(before,after);

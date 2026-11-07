@@ -500,11 +500,16 @@ for(int gx=terrain_bounds::MinBlock/4608-1;gx<=terrain_bounds::MaxBlock/4608+1;+
   if(s.waterfallIcicle&&glacialWaterClimate(s)&&y>s.waterfallCutHigh-s.waterfallIcicle)return 143;
   return 0;
  }if(s.seaCutLow>-32768&&y>=s.seaCutLow&&y<=s.seaCutHigh)return y<=seaLevelValue?8:0;if(s.riverCutLow>-32768&&y>=s.riverCutLow&&y<=s.riverCutHigh)return y<=s.riverCutWater?(profile.revision>=226&&glacialWaterClimate(s)?143:8):0;if(s.cliffLow>-32768&&y>=s.cliffLow&&y<=s.cliffHigh)return 0;if(y>s.height){if(s.lava>=y)return 43;int dy=y-s.height;if(s.drip&&dy<=s.drip)return dy==s.drip?31:dy==s.drip-1?30:dy==1?28:29;if(y>s.water)return 0;
-  if(profile.revision>=226&&(s.river>0||s.riverDeposit)&&glacialWaterClimate(s)){
-   if(s.waterfallToe!=-32768&&y>s.waterfallToe&&y<s.water-1-s.waterfallIcicle)return 0;
-   return y==s.water?9:143;
+  if(profile.revision>=226&&!s.lake&&(s.river>0||s.riverDeposit)){
+   if(glacialWaterClimate(s)){
+    if(s.waterfallToe!=-32768&&y>s.waterfallToe&&y<s.water-1-s.waterfallIcicle)return 0;
+    return y==s.water?9:143;
+   }
+   if(s.glacierSnow>0)return 8;
   }
-  return !s.openLowlandLake&&(s.river>0?false:s.lake==1?s.lakeFrozen:float(s.T)<.22)&&y==s.water?9:8;
+  bool lakeIce=s.lake==1&&s.lakeFrozen&&(profile.revision>=226||s.river<=0);
+  bool otherIce=s.lake!=1&&s.river<=0&&float(s.T)<.22;
+  return !s.openLowlandLake&&(lakeIce||otherIce)&&y==s.water?9:8;
  }if(y<=s.scarpCaveCeiling&&y<=s.height-caveRoof&&isCave(x,y,z,s.height)){if(boundedAquifers&&waterEnabled)return caveWaterMaterial(s,y,caveLavaFloor(x,z));if(s.aquifer<0)return y<waterline?8:0;if(s.aquifer==1&&y<=waterline+4)return 2;return s.aquifer==2&&y<waterline?8:0;}if(s.waterfallRock&&y>=s.height-4)return s.river>0&&y==s.height?42:2;if(s.poolRim&&y>=s.height-2)return 2;if(int b=badlandsMaterial(s,x,y,z);b>=0)return uint8_t(b);if(s.mushroom&&y>=s.height-4)return y==s.height?168:3;if(y<s.height-4)return 2;if(s.biome==forest_capabilities::Mangrove&&y>=s.height-2&&!s.rock)return y==s.height?85:3;if(s.lava>=s.height&&s.lava>-32768)return 2;if(s.drip&&y==s.height)return 27;if(s.aridType&&y>=s.height-4)return y==s.height?s.aridTop:(s.aridType==3?48:(s.aridTop==2?2:(s.aridTop==3||s.aridTop==33)?3:(s.height-y<3?5:6)));if(glacierWetlands&&s.fluvialType&&s.iceGround>=0&&y>=s.height-3)return y==s.height?uint8_t(s.iceGround):2;if(s.fluvialType&&y>=s.height-3)return y==s.height?s.fluvialTop:(s.fluvialTop==5?5:3);if(s.surf==5){if(y<s.height-2)return 2;if(landformRefresh){double deposit=matNoise.at(x/22.,z/22.);return deposit>.12?42:(s.lake==1?5:20);}double pick=hash01(x,z,terrainSeed^9191^((y+64)*7381));return pick<.5?42:(s.lake==1?5:20);}if(s.surf==6)return oceanMaterial(s,x,y,z);if(s.surf==8)return riverMaterial(s,x,y,z);if(s.barren>0&&hash01(x,z,volcanicSeed^1409)<s.barren)return hash01(x,z,volcanicSeed^1407^((y+64)*7919))<.65?2:42;if(progressiveRiverBeds&&s.riverBedMaterial==5&&s.riverBankCut>0&&y>=s.height-2)return 5;if(!progressiveRiverBeds&&s.mainRiver>.4&&s.riverBar>.05&&s.riverBankCut>0&&y>=s.height-2&&(!alluvialBanks||(s.riverBankEdge<3&&s.height<=s.riverBankWater)))return 5;if(int desert=desertMaterial(s,x,y,z);desert>=0)return uint8_t(desert);if(s.iceGround>=0)return y==s.height?uint8_t(s.iceGround):(s.iceHabitat>=.10?2:3);if(s.rock)return 2;if(s.biome==forest_capabilities::Pale&&y==s.height&&s.water<s.height&&matNoise.at(x/29.,z/29.)>-.08)return forest_palette::PaleMoss;if(s.wetland>0&&s.surf!=5&&s.surf!=6&&s.surf!=8){double coverage=s.wetland*(s.water>=s.height?1.:.35+.65*s.wetlandMoisture);double patch=.48+.20*matNoise.at(x/18.,z/18.);if(coverage>patch)return y==s.height?85:3;}if(s.surf==7){
   int depth=s.height-y;
   double grain=(hash01(x,z,terrainSeed^1229)-.5)*.05;

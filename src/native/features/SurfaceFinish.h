@@ -20,7 +20,7 @@ inline void variantSnowCover(int x0,int z0,int height,SnowOptions options,Perlin
         if(!s.openLowlandLake&&s.water>s.height&&s.water<height-65&&col[s.water+64]==8){
             // A thin fringe may dust the banks without growing a floating
             // cap above a liquid spill. Deep channel ice is laid by the field.
-            if(options.glacialWaterways&&(s.river>0||s.riverDeposit)&&s.glacierSnow>0&&!glacialWaterClimate(s))continue;
+            if(options.glacialWaterways&&!s.lake&&(s.river>0||s.riverDeposit)&&s.glacierSnow>0&&!glacialWaterClimate(s))continue;
             col[s.water+64]=9;
             if(options.glacierEcology&&col[s.water+65]==86)col[s.water+65]=0;
             continue;

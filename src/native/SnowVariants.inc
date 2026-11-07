@@ -72,6 +72,14 @@ void applySnowVariant(Surface&s,int wx,int wz){
   }
   if(s.biome<29&&s.climateSnowThreshold>=0&&s.snowCover>=s.climateSnowThreshold)
    s.climateBiome=s.biome+29;
+  // In a glacial river the wet channel and its native biome must use the
+  // same freeze boundary. A snowy bank can border an open river. Receiving
+  // lake cells keep the lake's own climate and surface rules.
+  if(!s.lake&&s.water>s.height&&(s.river>0||s.riverDeposit)&&
+     (s.biome==18||s.biome==19)&&(halo>0||s.glacier>.35)){
+   if(!glacialWaterClimate(s))s.climateBiome=18;
+   else if(s.biome==18)s.climateBiome=47;
+  }
   bool inlandPool=s.kind==1&&s.surf==5&&!s.river&&s.lava<s.height;
   if((s.lake==1||inlandPool)&&s.water>s.height&&s.water<=seaLevelValue+64&&halo<.08&&s.glacier<.08){
    s.openLowlandLake=true;
