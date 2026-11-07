@@ -45,6 +45,8 @@
 #include <optional>
 #include "features/LegacyVegetation.h"
 #include "features/LegacyStructures.h"
+#include "features/LegacyStructureSites.h"
+#include "features/LegacySmallTreeSites.h"
 #include <chrono>
 #include <unordered_set>
 namespace nativegen {
@@ -75,13 +77,16 @@ class Engine {
                             features::TreeGroundView{field,nativeReservations});
  }
  using Site=features::GiantSite;
- Cache<uint64_t,Structure> structureCache{512};
+ features::LegacyStructureSites legacyStructureSites{C,terrainSeed};
  const int Height=field.generationHeight();
  features::GiantSites giantSites{terrainSeed};
  features::GiantModels giantModels{terrainSeed,Height};
- Structure structure(int gx,int gz){if(!legacyStructures)return {};return structureCache.get(key2(gx,gz),[&]{Structure out;auto const&q=C.at("structure");if(hash01(gx,gz,terrainSeed^101)>=num(q,"chance"))return out;int x=roundJS((gx+.5+(hash01(gx,gz,terrainSeed^103)-.5)*.6)*num(q,"grid")),z=roundJS((gz+.5+(hash01(gx,gz,terrainSeed^107)-.5)*.6)*num(q,"grid"));if(x<=80||z<=80||x>=65456||z>=65456)return out;auto s=field.surface(x,z,false);if(hash01(gx,gz,terrainSeed^1511)<s.barren||s.desert>.15)return out;int type=-1;if(s.biome==11)type=1;else if(s.biome==13)type=2;else if(s.biome==5)type=3;else if(s.biome==10)type=5;else if(s.kind==3&&s.e>-.42&&s.e<-.02)type=4;else if((s.biome==8||s.biome==12||s.biome==7||s.biome==6)&&!s.kind&&s.e>.03&&s.e<.38)type=0;int span=type==0?40:12,lo=s.height,hi=s.height;for(auto [dx,dz]:{std::pair{-span,0},{span,0},{0,-span},{0,span}}){int h=field.base(x+dx,z+dz).height;lo=std::min(lo,h);hi=std::max(hi,h);}if(type>=0&&(type==4||hi-lo<=span*num(C.at("slope"),"structure")))out={x,z,type,s.e};return out;});}
- std::vector<Structure> structures(int x,int z,int size,int halo=96){std::vector<Structure>out;double grid=num(C.at("structure"),"grid");for(int gz=int(std::floor((z-halo)/grid));gz<=int(std::floor((z+size+halo)/grid));gz++)for(int gx=int(std::floor((x-halo)/grid));gx<=int(std::floor((x+size+halo)/grid));gx++){auto a=structure(gx,gz);if(a.type>=0)out.push_back(a);}return out;}
- bool blocked(int x,int z,bool reservations=true){if(reservations&&nativeReserved(x,z))return true;for(auto const&a:structures(x,z,0))if(std::abs(a.x-x)<80&&std::abs(a.z-z)<80)return true;return false;}
+ std::vector<Structure> structures(int x,int z,int size,int halo=96) {
+  return legacyStructureSites.local(x,z,size,halo,legacyStructures,field);
+ }
+ bool blocked(int x,int z,bool reservations=true) {
+  return legacyStructureSites.blocked(x,z,reservations,legacyStructures,field,nativeReservations);
+ }
  #include "GiantForest.inc"
  #include "Understory.inc"
  #include "OceanFeatures.inc"
@@ -127,7 +132,16 @@ class Engine {
  #include "LandscapeDetails.inc"
  #include "FinalTerrainOres.inc"
  #include "VanillaOres.inc"
- std::vector<SmallTree> smallTrees(int x0,int z0,int size,std::vector<Structure>const&ss){std::vector<SmallTree>out;for(int z=int(std::floor((z0-16)/4.))*4;z<z0+size+16;z+=4)for(int x=int(std::floor((x0-16)/4.))*4;x<x0+size+16;x+=4){if(profile.terrain.largeStoneForest&&std::hypot(x-32768-num(C.at("stoneForest"),"centerX"),z-32768-num(C.at("stoneForest"),"centerZ"))<12)continue;auto s=field.surface(x,z,false);if(s.treeD==0||forest_capabilities::biome(s.biome)||s.kind||s.e<=.02||coniferHabitat(s)||broadleafHabitat(s)||birchHabitat(s)||jungleHabitat(s)||wetDryHabitat(s)||(s.treeK!=5&&!treeGroundAllowed(s,x,z)))continue;if(hash01(x,z,terrainSeed)>=float(s.treeD)*16*field.ecologyTreeWeight(s)*std::max(0.,.55+.9*forestNoise.fbm(x*9/65536.,z*9/65536.,2)))continue;bool skip=false;for(auto const&a:ss)if(std::abs(x-a.x)<45&&std::abs(z-a.z)<45){skip=true;break;}if(skip)continue;double slope=std::hypot(field.base(x+1,z).height-field.base(x-1,z).height,field.base(x,z+1).height-field.base(x,z-1).height)/2.;if(slope>num(C.at("slope"),"tree"))continue;for(auto const&a:giants(x,z,1))if(std::hypot(x-a->x,z-a->z)<=a->radius+5){skip=true;break;}if(skip)continue;double scale=float(.75+.55*hash01(x,z,terrainSeed^37));int t=s.treeK,h=std::max(2,roundJS(C.at("treeModels").at("trunkHeights")[t].get<double>()*scale));out.push_back({x,z,h,t,C.at("treeModels").at("canopyRadii")[t].get<double>()*scale,double(s.height)});}return out;}
+ std::vector<SmallTree> smallTrees(int x,int z,int size,std::vector<Structure>const& nearbyStructures) {
+  auto forestHabitat=[this](Surface const& surface) {
+   return coniferHabitat(surface) || broadleafHabitat(surface) || birchHabitat(surface)
+       || jungleHabitat(surface) || wetDryHabitat(surface);
+  };
+  auto ground=[this](Surface const& surface,int X,int Z){return treeGroundAllowed(surface,X,Z);};
+  auto nearbyGiants=[this](int X,int Z,int extent){return giants(X,Z,extent);};
+  return features::selectLegacySmallTrees(x,z,size,nearbyStructures,terrainSeed,C,profile.terrain.largeStoneForest,
+      features::LegacySmallTreeView{field,forestNoise,forestHabitat,ground,nearbyGiants});
+ }
 public:
  explicit Engine(J const&data,std::vector<std::array<int,4>> reservations={},bool vegetationOnly=false,Field* sharedField=nullptr,Engine const* vegetationSource=nullptr,std::shared_ptr<JungleShapes> sharedJungles={},features::StoneGrottoCache* sharedGrottos=nullptr):nativeReservations(std::move(reservations)),C(data.at("config")),profile(data),terrainSeed(C.at("seed").get<uint32_t>()),ownedField(sharedField?nullptr:std::make_unique<Field>(data)),field(sharedField?*sharedField:*ownedField),forestNoise(seedHash(terrainSeed,41)),understoryNoise(seedHash(terrainSeed,809)){
   jungleShapes=sharedJungles?std::move(sharedJungles):std::make_shared<JungleShapes>();

@@ -1,4 +1,5 @@
 #pragma once
+#include "LegacySiteTypes.h"
 #include "../Surface.h"
 #include <algorithm>
 #include <array>
@@ -8,7 +9,6 @@
 
 namespace nativegen {
 struct TreeRun {int16_t x, z, lo, n; uint8_t color;};
-struct SmallTree {int x, z, h, type; double radius, ground;};
 }
 
 namespace nativegen::features {

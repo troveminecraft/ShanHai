@@ -2,10 +2,6 @@
 #include "LegacyVegetation.h"
 #include "../Noise.h"
 
-namespace nativegen {
-struct Structure {int x = 0, z = 0, type = -1; double e = 0;};
-}
-
 namespace nativegen::features {
 // Geometry reads only glacier cover, base height, and the old village grid.
 // The host supplies the grid lazily because only village type zero uses it.
