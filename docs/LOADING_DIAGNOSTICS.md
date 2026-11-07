@@ -1,6 +1,6 @@
 # Loading and crash diagnostics
 
-Version 0.4.13 records each Windows local-world session in a separate `mods/mountains&seas/diagnostics/sessions/` directory. The session header includes the mod version, game line, seed, world path, process ID, and start time.
+Each Windows local-world session has a separate directory under `mods/mountains&seas/diagnostics/sessions/`. The session header records the installed mod version, game line, seed, world path and process start time.
 
 The structure performance snapshot counts `completionHintMisses` when a completed prefill cannot retain its optional hint. Decoration then checks the reservations again. `prefillDiagnosticFailures` counts exceptions raised by the diagnostic callback after a successful native submission. The deferred writer maintains its own I/O failure counters. Native submission failures continue through the structure failure report.
 

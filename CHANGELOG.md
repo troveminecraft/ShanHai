@@ -1,3 +1,12 @@
+## 0.4.14 — Unreleased
+
+Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.226** for new worlds. Existing worlds use their saved recipes.
+
+- Slanted ice spires check their whole footprint against channels and lakes. Glacial waterfalls and cold tributary steps leave hanging ice at the lip and open space above the receiving channel. In warmer terrain, streams continue to fall over a recessed wall that curves back into the plunge pool.
+- High ridges enclosed by the super glacier and snowy cherry groves have cold biome identities. Use `/locate biome peakarma:glacial_high_peaks` or `/locate biome peakarma:snowy_cherry_grove`. Lowland lakes far from the glacier keep open water. Regional climate transitions blend across a broader area, with fewer savannas and jungles in marginal habitats.
+- Villages in snowy terrain select the snowy building set. Village and temple surveys allow more buildable sites near mixed terrain, with footprint checks for the actual buildings and roads. Structure placement clears unsupported snow above air or fluid and above exposed magma.
+- Small, medium and large inland ravines occur more often. They retain their narrow banks, curved axes and inland placement rules.
+
 ## 0.4.13 — Unreleased
 
 Windows **1.26.51.01 / LeviLamina 26.51.9** uses terrain recipe **2.225**.

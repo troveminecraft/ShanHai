@@ -1,5 +1,7 @@
 # Forest compatibility
 
+In Windows 1.26.51.01 recipe 2.226, the `bedrock-26.51-forests-v3` palette preserves the 251 block states and first 63 biome slots of v2. The two appended slots give snowy cherry groves and high peaks enclosed by the super glacier cold Bedrock climates. The logical identities are `peakarma:snowy_cherry_grove` and `peakarma:glacial_high_peaks`. Older saves continue to use their own palette lengths and numeric IDs.
+
 The forest ecology expansion uses native Bedrock biome identities. Selection, terrain adaptation and vegetation are shared by the maintained adapters; game capabilities are an immutable part of each new world recipe.
 
 | Forest | Bedrock identifier | Windows 26.20 / BDS 26.20 | Windows 26.51 |
