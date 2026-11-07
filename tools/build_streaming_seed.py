@@ -36,6 +36,8 @@ def finish_recipe(data,target_game=None):
                         treeSubstrates=True,mainstems=[],segments=[],routes=[])
     data['seedManifest'].update(ready=True,riversReady=True,generationMode='regional-on-demand',
                                 completeSeedBake=False)
+    if target_game == "26.51":
+        data["config"]["structureLandscapeRevision"] = 1
     if target_game is not None:enable_forests(data,target_game)
 
 def build(seed,output,status=None,native_tool=None,target_game="26.20"):

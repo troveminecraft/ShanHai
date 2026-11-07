@@ -20,22 +20,23 @@ class VillageDecorTarget final:public WorldBlockTarget {
  VillagePlan const&plan;
  terrain_kernel::Field& terrain;
  std::vector<std::string> const& biomeNames;
+ bool landscape;
 public:
  VillageDecorTarget(BlockSource&source,WorldGenContext const&ctx,VillagePlan const&p,terrain_kernel::Field& field,
-                    std::vector<std::string> const& names)
-     :WorldBlockTarget(source,ctx),plan(p),terrain(field),biomeNames(names){}
+                    std::vector<std::string> const& names, bool revised)
+     :WorldBlockTarget(source,ctx),plan(p),terrain(field),biomeNames(names),landscape(revised){}
  bool canGetChunk()const override{return false;}
  LevelChunk*getChunk(ChunkPos const&)override{return nullptr;}
  Block const&getBlock(BlockPos const&p)const override{return mBlockSource.getBlock(p);}
  Block const&getBlockNoBoundsCheck(BlockPos const&p)const override{return mBlockSource.getBlock(p);}
  Block const&getExtraBlock(BlockPos const&p)const override{return mBlockSource.getBlock(p,1);}
- Biome const*getBiome(BlockPos const&p)const override{auto s=terrain.surface(p.x+32768,p.z+32768);auto b=bedrock_compat::dimension(mBlockSource).getBiomeRegistry().lookupByName("minecraft:"+biomeNames.at(s.biome));return b?&*b:nullptr;}
+ Biome const*getBiome(BlockPos const&p)const override{auto s=terrain.surface(p.x+32768,p.z+32768);auto b=bedrock_compat::dimension(mBlockSource).getBiomeRegistry().lookupByName("minecraft:"+biomeNames.at(worldgen_rules::structureClimateBiome(s,landscape)));return b?&*b:nullptr;}
  short getHeightmap(int x,int z)override{return short(villageGround(plan,x,z,terrain.surface(x+32768,z+32768).height)+1);}
 };
 void placeVillageDecor(BlockSource&blocks,ChunkPos cp,VillagePlan&plan,uint seed){
  if(!plan.decorReady){
   auto& terrain=*planningTerrain.field();
-  VillageDecorSource source(blocks,plan,terrain);WorldGenContext context{};context.mPreliminarySurfaceProvider=&provider;VillageDecorTarget target(source,context,plan,terrain,planningTerrain.biomeNames());MolangVariableMap variables;RenderParams params;params.mVariables=&variables;params.mLevel=&bedrock_compat::level(blocks);params.mBlockSource=&source;params.mBlockPlacementTarget=&target;
+  VillageDecorSource source(blocks,plan,terrain);WorldGenContext context{};context.mPreliminarySurfaceProvider=&provider;VillageDecorTarget target(source,context,plan,terrain,planningTerrain.biomeNames(),structureLandscapeEnabled());MolangVariableMap variables;RenderParams params;params.mVariables=&variables;params.mLevel=&bedrock_compat::level(blocks);params.mBlockSource=&source;params.mBlockPlacementTarget=&target;
   std::map<size_t,worldgen_rules::VillageDecorPlacement> commonDecor;
   if(plan.sharedLayout)for(auto op:worldgen_rules::villageDecorOrder(plan.sharedBlueprint,*plan.sharedLayout,[&](int x,int z){return villageGround(plan,x,z,terrain.surface(x+32768,z+32768).height);}))commonDecor.emplace(op.index,op);
   plan.diagnostics["frozenDecor"]=J::array();for(size_t i=0;i<plan.start->pieces->size();++i){auto const&ptr=(*plan.start->pieces)[i];auto&piece=*static_cast<PoolElementStructurePiece*>(ptr.get());if(piece.mElement.type()!=StructurePoolElementType::Feature||piece.mElement.mLocation->find("tree")!=std::string::npos||plan.blockedFeatures.contains(ptr.get()))continue;

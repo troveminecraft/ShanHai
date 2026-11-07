@@ -40,7 +40,7 @@ void tickAtlasCatalog(Level&level){
    int i=atlasCatalog.index++,x=lo+i%side,z=lo+i/side;++atlasCatalog.visited;
    ChunkPos cp=t==12?villageCandidate(x,z,seed):t==13?nativeCandidateForCell(x,z,seed):extraCandidate(*extraSpec(t),x,z,seed);
    if(terrain_bounds::containsChunk(cp.x,cp.z))if(auto*p=auditPlan(*dim,t,cp,seed)){
-    auto s=planningTerrain.field()->surface(cp.x*16+32768,cp.z*16+32768);atlasCatalog.rows.push_back({{"family",p->getStructureName()},{"anchor",{cp.x*16,cp.z*16}},{"box",boxJson(*p->boundingBox)},{"biome",s.biome},{"pieces",p->pieces->size()},{"status","planned"}});
+    auto s=planningTerrain.field()->surface(cp.x*16+32768,cp.z*16+32768);atlasCatalog.rows.push_back({{"family",p->getStructureName()},{"anchor",{cp.x*16,cp.z*16}},{"box",boxJson(*p->boundingBox)},{"biome",worldgen_rules::structureClimateBiome(s,structureLandscapeEnabled())},{"pieces",p->pieces->size()},{"status","planned"}});
    }
    if(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count()>=20.)break;
   }

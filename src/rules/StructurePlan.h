@@ -309,9 +309,9 @@ template<class Sample> ExtraLayoutPlan planExtraLayout(ExtraBlueprint const&inpu
  out.accepted=true;return out;
 }
 struct ScatteredLayoutPlan {bool accepted=false;int floor{},low=INT_MAX,high=-64;};
-template<class Sample> ScatteredLayoutPlan planScatteredLayout(StructureBox box,int biome,Sample sample){
+template<class Sample> ScatteredLayoutPlan planScatteredLayout(StructureBox box,int biome,Sample sample,bool landscape=false){
  ScatteredLayoutPlan out;int64_t sum=0,count=0;if(!box.valid()||int64_t(box.max.x)-box.min.x>128||int64_t(box.max.z)-box.min.z>128)return out;
- for(int z=box.min.z;z<=box.max.z;++z)for(int x=box.min.x;x<=box.max.x;++x){auto s=sample(x,z);if(!scatteredFootprintAllowed(s,biome))return out;out.low=std::min(out.low,s.height);out.high=std::max(out.high,s.height);sum+=s.height+1;++count;if(out.high-out.low>scatteredMaxSlope(biome))return out;}
+ for(int z=box.min.z;z<=box.max.z;++z)for(int x=box.min.x;x<=box.max.x;++x){auto s=sample(x,z);if(!scatteredFootprintAllowed(s,biome))return out;out.low=std::min(out.low,s.height);out.high=std::max(out.high,s.height);sum+=s.height+1;++count;if(out.high-out.low>scatteredMaxSlope(biome,landscape))return out;}
  out.accepted=count>0;if(count)out.floor=int(sum/count);return out;
 }
 }

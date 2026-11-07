@@ -11,7 +11,7 @@ bool arrangeVillage(StructureStart&start,VillagePlan&result,ChunkPos cp,uint see
  }
  // Lot and road fitting uses height, biome and water. The extra four-neighbour
  // rock-slope evaluation is unused, and used to run under the planning lock.
- auto sample=[](int x,int z){return planningTerrain.field()->surface(x+32768,z+32768,false);};
+ auto sample=structureSiteSampler();
  auto plan=planningTerrain.recipe().at("config").value("orderedVillages",0)>=2
     ?worldgen_rules::clusterVillage(source,sample):worldgen_rules::orderVillage(source,sample);
  J ordered={{"baselineBuildings",plan.baseline},{"targetBuildings",plan.target},

@@ -366,7 +366,8 @@ StructureFeature &extraDelegate(Dimension &d, int type) {
 std::unique_ptr<StructureStart> createExtra(Dimension &d, int type, ChunkPos cp) {
     initialize();
     auto s = planningTerrain.field()->surface(cp.x * 16 + 32768, cp.z * 16 + 32768);
-    auto const &name = planningTerrain.biomeNames().at(s.biome);
+    int biome = worldgen_rules::structureClimateBiome(s, (type == 0 || type == 1) && structureLandscapeEnabled());
+    auto const &name = planningTerrain.biomeNames().at(biome);
     auto b = d.getBiomeRegistry().lookupByName("minecraft:" + name);
     if (!b)
         throw std::runtime_error("Missing native biome");

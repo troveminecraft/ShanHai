@@ -299,7 +299,9 @@ void prepareScatteredPlan(Dimension &dim, ChunkPos candidate, uint seed, AutoBlu
     int x = candidate.x * 16, z = candidate.z * 16;
     if (!structureBoxInside(x, z, x + 20, z + 20))
         return;
-    auto center = planningTerrain.field()->surface(x + 32768, z + 32768);
+    auto sample = structureSiteSampler(true);
+    auto center = sample(x, z);
+    bool landscape = structureLandscapeEnabled();
     if (!structureIncluded(worldgen_rules::scatteredName(center.biome)) ||
         !worldgen_rules::scatteredCenterAllowed(center))
         return;
@@ -329,15 +331,14 @@ void prepareScatteredPlan(Dimension &dim, ChunkPos candidate, uint seed, AutoBlu
     std::optional<worldgen_rules::FrozenIglooPlan> sharedIgloo;
     if (worldgen_rules::sharedStructurePlan(
             planningTerrain.recipe().at("config").value("sharedRules", J::object()).value("revision", std::string{}))) {
-        auto sample = [](int x, int z) { return planningTerrain.field()->surface(x + 32768, z + 32768); };
         worldgen_rules::ScatteredLayoutPlan fit;
         if (igloo) {
             sharedIgloo = sharedIglooGeometry(*igloo);
-            fit = worldgen_rules::fitFrozenIglooFloor(*sharedIgloo, center.biome, sample, planningTerrain.field()->generationHeight()-65);
+            fit = worldgen_rules::fitFrozenIglooFloor(*sharedIgloo, center.biome, sample, planningTerrain.field()->generationHeight()-65, landscape);
         } else
             fit = worldgen_rules::planScatteredLayout({{initial.min.x, initial.min.y, initial.min.z},
                                                        {initial.max.x, initial.max.y, initial.max.z}},
-                                                      center.biome, sample);
+                                                      center.biome, sample, landscape);
         if (!fit.accepted)
             return;
         lo = fit.low;
@@ -347,14 +348,14 @@ void prepareScatteredPlan(Dimension &dim, ChunkPos candidate, uint seed, AutoBlu
     } else {
         for (int zz = initial.min.z; zz <= initial.max.z; ++zz)
             for (int xx = initial.min.x; xx <= initial.max.x; ++xx) {
-                auto s = planningTerrain.field()->surface(xx + 32768, zz + 32768);
+                auto s = sample(xx, zz);
                 if (!worldgen_rules::scatteredFootprintAllowed(s, center.biome))
                     return;
                 lo = std::min(lo, s.height);
                 hi = std::max(hi, s.height);
                 total += s.height + 1;
                 ++columns;
-                if (hi - lo > worldgen_rules::scatteredMaxSlope(center.biome))
+                if (hi - lo > worldgen_rules::scatteredMaxSlope(center.biome, landscape))
                     return;
             }
     }

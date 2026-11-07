@@ -76,9 +76,40 @@ template<class Sample> OrderedVillage orderVillage(VillageBlueprint const&source
 }
 // Thin only competing suitable sites. A deterministic local priority makes
 // neighbouring towns non-overlapping without dependence on exploration order.
-template<class Candidate,class Sample> bool villageTownOwner(ChunkPosition anchor,uint32_t seed,int spacing,Candidate candidate,Sample sample){
+// Test the actual 64-block-wide settlement core. Outside it, two of eight
+// border probes may be a different biome or a stream. The lot and road
+// planners validate every occupied footprint and its grade after selection.
+template<class Sample> int townLandscapeRelief(ChunkPosition p, Sample& sample) {
+ int lo=INT_MAX, hi=INT_MIN;
+ int X=p.x*16, Z=p.z*16;
+ auto center=sample(X,Z);
+ int style=villageStyle(center.biome);
+ if (!villageSurfaceAllowed(center,style)) return -1;
+ lo=hi=center.height;
+ for (int dz=-32;dz<=32;dz+=32) for (int dx=-32;dx<=32;dx+=32) {
+  if (!dx && !dz) continue;
+  auto s=sample(X+dx,Z+dz);
+  if (!villageSurfaceAllowed(s,style)) return -1;
+  lo=std::min(lo,s.height);hi=std::max(hi,s.height);
+  if (hi-lo>VillageMaxSlope) return -1;
+ }
+ int excluded=0;
+ for (int dz=-64;dz<=64;dz+=64) for (int dx=-64;dx<=64;dx+=64) {
+  if (!dx && !dz) continue;
+  auto s=sample(X+dx,Z+dz);
+  if (!villageSurfaceAllowed(s,style)) {
+   if (++excluded>2) return -1;
+   continue;
+  }
+  lo=std::min(lo,s.height);hi=std::max(hi,s.height);
+  if (hi-lo>32) return -1;
+ }
+ return hi-lo;
+}
+template<class Candidate,class Sample> bool villageTownOwner(ChunkPosition anchor,uint32_t seed,int spacing,Candidate candidate,Sample sample,bool landscape=false){
  constexpr int separation=OrderedVillageReach*2+8,reach=(separation+15)/16;
  auto fitness=[&](ChunkPosition p){int lo=INT_MAX,hi=INT_MIN,style=-1;
+  if (landscape) return townLandscapeRelief(p,sample);
   for(int dz=-96;dz<=96;dz+=48)for(int dx=-96;dx<=96;dx+=48){auto s=sample(p.x*16+dx,p.z*16+dz);int kind=villageStyle(s.biome);
    if(style<0)style=kind;if(!villageSurfaceAllowed(s,style))return -1;lo=std::min(lo,s.height);hi=std::max(hi,s.height);if(hi-lo>32)return -1;
   }return hi-lo;

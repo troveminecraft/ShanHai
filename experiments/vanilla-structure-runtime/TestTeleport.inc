@@ -220,7 +220,8 @@ void tickStructureTest(Level&level){
     if(cp.x*16>=-s.searchRadius&&cp.x*16<s.searchRadius&&cp.z*16>=-s.searchRadius&&cp.z*16<s.searchRadius&&structureChunkInside(cp.x,cp.z)&&s.priorityCandidate(type,cp)){
      auto surface=planningTerrain.field()->surface(cp.x*16+32768,cp.z*16+32768);
      s.sampleBiomes(cp.x*16,cp.z*16);
-     int group=structure_test::group(type,type==12?villageStyle(surface.biome):surface.biome);
+     int biome=worldgen_rules::structureClimateBiome(surface,structureLandscapeEnabled());
+     int group=structure_test::group(type,type==12?villageStyle(biome):biome);
      bool duplicate=group>=0&&std::any_of(s.spots[group].begin(),s.spots[group].end(),[&](auto const&row){return row.at("anchor")==J::array({cp.x,cp.z});});
      if(group>=0&&!s.full(group)&&!duplicate)if(auto*plan=auditPlan(*dim,type,cp,seed)){
       auto box=*plan->boundingBox;bool saved=false;

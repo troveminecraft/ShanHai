@@ -346,13 +346,25 @@ void initialize() {
 }
 // Point-query adapter for legacy scattered-feature eligibility only.
 // Inherited bulk fill/area methods are intentionally not installed in world generation.
+bool structureLandscapeEnabled() {
+    return planningTerrain.recipe().at("config").value("structureLandscapeRevision", 0) >= 1;
+}
+auto structureSiteSampler(bool resolveRock = false) {
+    return [field = planningTerrain.field(), landscape = structureLandscapeEnabled(), resolveRock](int x, int z) {
+        auto s = field->surface(x + 32768, z + 32768, resolveRock);
+        s.biome = worldgen_rules::structureClimateBiome(s, landscape);
+        return s;
+    };
+}
 class TerrainPointBiomes final : public FixedBiomeSource {
     terrain_kernel::Field& terrain;
+    bool landscape;
     std::vector<Biome const *> entries;
 
   public:
     TerrainPointBiomes(Dimension &d, Biome const &fallback, terrain_runtime::StructurePlanningTerrain const& planning)
-        : FixedBiomeSource(fallback), terrain(*planning.field()) {
+        : FixedBiomeSource(fallback), terrain(*planning.field()),
+          landscape(planning.recipe().at("config").value("structureLandscapeRevision", 0) >= 1) {
         auto const& names = planning.biomeNames();
         entries.reserve(names.size());
         for (auto const& name : names) {
@@ -367,7 +379,7 @@ class TerrainPointBiomes final : public FixedBiomeSource {
     Biome const *_getBiome(GetBiomeOptions const &options) const override {
         auto const &p = *options.mBlockPos;
         auto s = terrain.surface(p.x + 32768, p.z + 32768);
-        return entries.at(s.biome);
+        return entries.at(worldgen_rules::structureClimateBiome(s, landscape));
     }
 };
 using PlanningHeights = terrain_runtime::PlanningHeightScope<terrain_kernel::Field>;

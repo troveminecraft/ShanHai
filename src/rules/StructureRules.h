@@ -19,6 +19,17 @@ inline constexpr bool MansionHabitatAvailable=true; // Actual dark-forest identi
 inline int villageStyle(int biome){
  switch(biome){case 5:return 0;case 6:return 1;case 7:case 8:return 2;case 11:return 3;case 12:return 4;default:return -1;}
 }
+// Select stock structure templates in the climate of the generated surface.
+// Keep the underlying surface intact for vegetation, terrain and save IDs.
+template<class Surface>
+int structureClimateBiome(Surface const& s, bool enabled) {
+ if (!enabled) return s.biome;
+ if constexpr (requires { s.climateBiome; })
+  if (s.climateBiome >= 0) return s.climateBiome;
+ if (s.snowCover > .70 && (villageStyle(s.biome) >= 0 || s.biome == 10 || s.biome == 13))
+  return 5; // Stock ice plains village/igloo pool.
+ return s.biome;
+}
 template<class S> bool villageSurfaceAllowed(S const&s,int style){
  return style>=0&&villageStyle(s.biome)==style&&s.water<s.height&&!s.lake&&!s.river&&!s.volcanic&&!s.stone&&s.iceHabitat<.01;
 }
@@ -28,7 +39,7 @@ template<class S> bool scatteredCenterAllowed(S const&s){
 template<class S> bool scatteredFootprintAllowed(S const&s,int biome){
  return s.biome==biome&&s.water<s.height&&!s.lake&&!s.river&&!s.volcanic&&!s.stone;
 }
-inline int scatteredMaxSlope(int biome){return biome==11?6:3;}
+inline int scatteredMaxSlope(int biome, bool landscape = false){return (biome==11?6:3) + int(landscape);}
 struct ExtraSpec {int type,spacing,separation,salt,radius;};
 inline constexpr std::array<ExtraSpec,12> ExtraSpecs{{
  {9,32,8,146731021,10},{6,128,32,146731022,16},{0,32,8,146731023,5},

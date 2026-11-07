@@ -125,9 +125,9 @@ struct FrozenIglooProgram {
  std::vector<StructurePoint> lootWitnesses;
 };
 inline void moveFrozenIgloo(FrozenIglooPlan&plan,int dy){plan.bounds=plan.bounds.moved(dy);for(auto&p:plan.parts){p.origin.y+=dy;p.bounds=p.bounds.moved(dy);}}
-template<class Sample> ScatteredLayoutPlan fitFrozenIglooFloor(FrozenIglooPlan&plan,int biome,Sample sample,int maxY=319){
+template<class Sample> ScatteredLayoutPlan fitFrozenIglooFloor(FrozenIglooPlan&plan,int biome,Sample sample,int maxY=319,bool landscape=false){
  if(plan.parts.empty()||plan.bounds.min.y< -58)return {};
- auto fit=planScatteredLayout(plan.bounds,biome,sample);if(!fit.accepted)return fit;
+ auto fit=planScatteredLayout(plan.bounds,biome,sample,landscape);if(!fit.accepted)return fit;
  int dy=fit.floor-1-plan.parts.front().origin.y;
  if(plan.bounds.min.y+dy< -58||plan.bounds.max.y+dy>maxY){fit.accepted=false;return fit;}
  moveFrozenIgloo(plan,dy);return fit;

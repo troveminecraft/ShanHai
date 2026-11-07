@@ -68,7 +68,7 @@ bool buildSharedVillage(StructureStart &start, VillagePlan &result, ChunkPos cp,
         for(size_t i=0;i<blueprint.pieces.size();++i)blueprint.pieces[i].populate=result.populationPieces[i];
     }
     auto plan = worldgen_rules::planVillageLayout(
-        blueprint, [](int x, int z) { return planningTerrain.field()->surface(x + 32768, z + 32768, false); },
+        blueprint, structureSiteSampler(),
         [](int x, int z, uint32_t seed) { return nativegen::hash01(x, z, seed); }, planningTerrain.field()->generationHeight()-65);
     if (!plan.accepted) {
         result.diagnostics["layoutRejection"]=plan.rejection;
@@ -148,7 +148,7 @@ void prepareVillagePlan(Dimension &d, ChunkPos cp, uint seed, VillagePlan &resul
     if (!structureBoxInside(wx-villageReach(), wz-villageReach(), wx+villageReach(), wz+villageReach()))
         return;
     auto* terrain = planningTerrain.field();
-    auto sample = [terrain](int x, int z) { return terrain->surface(x + 32768, z + 32768, false); };
+    auto sample = structureSiteSampler();
     auto templateBiome = worldgen_rules::villageTemplateBiome({cp.x, cp.z}, sample);
     if (!templateBiome)
         return;
@@ -156,7 +156,7 @@ void prepareVillagePlan(Dimension &d, ChunkPos cp, uint seed, VillagePlan &resul
     if (ordered && !worldgen_rules::villageTownOwner({cp.x, cp.z}, seed, villageSpacing(), [&](int x, int z) {
         auto candidate = villageCandidate(x, z, seed);
         return worldgen_rules::ChunkPosition{candidate.x, candidate.z};
-    }, sample)) {
+    }, sample, structureLandscapeEnabled())) {
         result.diagnostics["layoutRejection"] = "neighbouring-town";
         return;
     }
@@ -252,9 +252,10 @@ void villageTerrain(BlockSource &blocks, ChunkPos cp, VillagePlan const &plan) {
          sand = Block::tryGetFromRegistry("minecraft:sand");
     if (!air || !dirt || !grass || !sandstone || !sand)
         throw std::runtime_error("Missing village ground material");
+    auto sample = structureSiteSampler();
     for (int z = cp.z * 16; z < cp.z * 16 + 16; ++z)
         for (int x = cp.x * 16; x < cp.x * 16 + 16; ++x) {
-            auto s = planningTerrain.field()->surface(x + 32768, z + 32768, false);
+            auto s = sample(x, z);
             int target = villageGround(plan, x, z, s.height);
             worldgen_rules::writeStructureGroundColumn(x, z, s.height, target, s.biome, [&](auto p, auto b) {
                 auto block = b.name == "minecraft:air"           ? air
@@ -275,13 +276,25 @@ unsigned clearUnsupportedGroundPlants(BlockSource &blocks, ChunkPos cp, int lo, 
     // lower/upper states: checking only the first block above a path misses orphan
     // uppers and plants whose former ground has become water or air.
     auto air = Block::tryGetFromRegistry("minecraft:air");
+    if (!air) throw std::runtime_error("Missing air for structure ground cleanup");
+    bool landscape = structureLandscapeEnabled();
     return worldgen_rules::clearUnsupportedStructurePlants(
         {cp.x, cp.z}, lo, hi, [&](auto p) { return blocks.getBlock({p.x, p.y, p.z}).getTypeName(); },
         [&](auto p) {
             BlockPos q{p.x, p.y, p.z};
             return blocks.getBlock(q).canSurvive(blocks, q);
         },
-        [&](auto p) { clearPlantBlock(blocks, {p.x, p.y, p.z}, *air); }, planningTerrain.field()->generationHeight()-65);
+        [&](auto p) {
+            BlockPos q{p.x, p.y, p.z};
+            bool snow = landscape && !plantRepairPreview && blocks.getBlock(q).getTypeName()=="minecraft:snow_layer";
+            bool covered = snow && worldgen_rules::coveredStructurePlant(blocks.getExtraBlock(q).getTypeName());
+            clearPlantBlock(blocks, q, *air);
+            if (snow && blocks.getBlock(q).getTypeName()=="minecraft:snow_layer")
+                throw std::runtime_error("Could not clear unsupported structure snow");
+            if (covered && worldgen_rules::coveredStructurePlant(blocks.getExtraBlock(q).getTypeName()) &&
+                !bedrock_compat::setExtraBlockSimple(blocks, q, *air))
+                throw std::runtime_error("Could not clear unsupported secondary structure plant");
+        }, planningTerrain.field()->generationHeight()-65, landscape);
 }
 unsigned placeVillage(BlockSource &blocks, ChunkPos cp, VillagePlan &plan, uint seed) {
     villageTerrain(blocks, cp, plan);
