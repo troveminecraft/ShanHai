@@ -15,6 +15,7 @@
 #include "features/NaturalCherryWriter.h"
 #include "features/VanillaOreWriter.h"
 #include "features/UndergroundPockets.h"
+#include "features/UndergroundStrata.h"
 #include "features/SurfaceFlora.h"
 #include "features/CaveWaterfalls.h"
 #include "features/OreExposure.h"

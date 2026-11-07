@@ -22,39 +22,11 @@ KARMA_NOINLINE void undergroundEcology(int x0,int z0,std::vector<uint16_t>&raw,s
   double broad=geologyNoise.at(X/210.,Z/210.);
   double fold=geologyNoise.at(X/65.+17,Z/65.-9);
   rockField[i]=broad;habitat[i]=caveHabitatNoise.at(X/72.,Z/72.);
-  int deep=int(std::floor(-3+9*broad+3*fold));
-  int band=int(std::floor(-30+14*broad+7*fold));
-  int thickness=5+int(4*(fold+.5));
-  auto col=raw.data()+i*Height;
-  // Correlated transition patches rather than a single horizontal or climate
-  // threshold. One detail sample per column, not per block 3-D Perlin noise.
   double edge=caveBiomesEnabled?geologyNoise.at(X/13.+53,Z/13.-37):0;
-  double upperMountain=field.highMountainUndergroundEnabled()?high_mountain_underground::weight(s):0;
-  for(int y=finalTerrainOres?-59:-56;y<=limit[i];++y){
-   if(col[y+64]!=2)continue;
-   if(y>120){
-    double grain=hash01(X,Z,seedHash(terrainSeed,4701+uint32_t(y)*17));
-    col[y+64]=high_mountain_underground::upperRock(y,broad,fold,habitat[i],grain,upperMountain);continue;
-   }
-   if(caveBiomesEnabled){
-    double grain=hash01(X,Z,seedHash(terrainSeed,4601+uint32_t(y)*17));
-    double shift=edge*5+(grain-.5)*2;
-    if(y<deep+shift)col[y+64]=95;
-    double pick=clamp(.5+edge*.7+(grain-.5)*.35,0.,1.);
-    double tuff=(1-smooth(thickness-2,thickness+3,std::abs(y-band-shift)))*smooth(-.20,-.04,broad);
-    double granite=smooth(.17,.29,broad)*smooth(deep,deep+7,y-shift)*(1-smooth(34+12*fold,43+12*fold,y-shift));
-    double andesite=(1-smooth(-.28,-.16,broad))*smooth(deep,deep+7,y-shift)*(1-smooth(52+16*fold,61+16*fold,y-shift));
-    double diorite=(1-smooth(-.36,-.24,habitat[i]))*smooth(deep+4,deep+12,y-shift)*(1-smooth(68,77,y-shift));
-    if(pick<tuff)col[y+64]=96;else if(pick<granite)col[y+64]=97;else if(pick<andesite)col[y+64]=98;else if(pick<diorite)col[y+64]=99;
-    continue;
-   }
-   // Contiguous folded strata, not a random palette choice at every voxel.
-   if(y<deep)col[y+64]=95;
-   if(std::abs(y-band)<thickness&&broad>-.12)col[y+64]=96;
-   else if(y>deep+3&&broad>.23&&y<38+int(12*fold))col[y+64]=97;
-   else if(y>deep+3&&broad<-.22&&y<56+int(16*fold))col[y+64]=98;
-   else if(y>deep+8&&habitat[i]<-.30&&y<72)col[y+64]=99;
-  }
+  double mountain=field.highMountainUndergroundEnabled()?high_mountain_underground::weight(s):0;
+  features::writeUndergroundStrata(std::span<uint16_t>(raw).subspan(i*Height, Height),
+                                   finalTerrainOres?-59:-56, limit[i], terrainSeed, caveBiomesEnabled,
+                                   {X,Z,broad,fold,habitat[i],edge,mountain});
  }
  // Short seeded random walks form ore seams. Anchors are world cells; a
  // one-cell halo reproduces cross-chunk veins without neighbour loads.
