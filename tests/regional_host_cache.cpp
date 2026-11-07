@@ -11,7 +11,11 @@ int main(int argc,char**argv){try{
  J data;std::ifstream(argv[1])>>data;auto changed=data;
  changed["config"]["sharedRules"]={{"revision","test-structure-policy"}};
  changed["config"]["villageSpacing"]=24;
+ changed["config"]["structureLandscapeRevision"]=1;
  assert(regional::identity(data)==regional::identity(changed));
+ auto oldClimate=data;oldClimate["version"]="karma-terrain-2.225.0-native-agent-a";
+ auto newClimate=oldClimate;newClimate["version"]="karma-terrain-2.226.0-native-agent-a";
+ assert(regional::identity(oldClimate)!=regional::identity(newClimate));
  auto terrainChanged=data;terrainChanged["config"]["seaLevel"]=99;
  assert(regional::identity(data)!=regional::identity(terrainChanged));
  auto dir=std::filesystem::path(argv[2]);if(std::filesystem::exists(dir))throw std::runtime_error("scratch already exists");

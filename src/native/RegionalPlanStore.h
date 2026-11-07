@@ -1,6 +1,7 @@
 #pragma once
 #include "regions/RegionalPlanFiles.h"
 #include "../RegionalAlgorithms.h"
+#include "../recipe/GenerationProfile.h"
 #include <filesystem>
 #include <mutex>
 #include <deque>
@@ -14,9 +15,13 @@ inline std::string identity(J const&data){
  // These fields select native structures, never regional terrain. The structure
  // adapter changes them at startup; that must not duplicate drainage planning.
  config.erase("sharedRules");config.erase("villageSpacing");config.erase("orderedVillages");
+ config.erase("structureLandscapeRevision");
  J key{{"algorithm",data.at("regionalGeneration").value("algorithm",std::string(Algorithm))},{"seed",data.at("seedManifest").at("terrainSeed")},
        {"config",config},{"template",data.at("seedManifest").at("templateSha256")}};
  if(data.contains("capabilityProfile"))key["capabilityProfile"]=data.at("capabilityProfile");
+ // Older files used only the recipe configuration. From 2.226 the kernel
+ // revision itself changes relief and ice habitats used in drainage surveys.
+ if (auto revision=terrain_recipe::kernelRevision(data);revision>=226) key["terrainRevision"]=revision;
  return std::to_string(digest(key.dump()));
 }
 // A world owns this store; concurrent workers may share it. The default is
