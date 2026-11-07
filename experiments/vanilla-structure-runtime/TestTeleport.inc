@@ -42,7 +42,7 @@ constexpr TestBiomeGroup testBiomes[]={
 };
 bool testBiomeAvailable(size_t i){
  int b=testBiomes[i].biome;if(b<58)return true;
- auto p=forest_capabilities::profile(input);
+ auto p=forest_capabilities::profile(planningTerrain.recipe());
  return b==62?forest_capabilities::dappled(p):forest_capabilities::enabled(p);
 }
 template<class S> bool testBiomeMatches(int i,S const&s){
@@ -72,22 +72,22 @@ struct StructureTestTeleport {
  std::vector<structure_test::Cell> biomeCells;
  bool biomesDone()const{if(biomeCursor>=biomeCells.size())return true;for(size_t i=0;i<biomeSpots.size();++i)if(testBiomeAvailable(i)&&!biomeSpots[i].is_object())return false;return true;}
  int biomeCount()const{return int(std::count_if(biomeSpots.begin(),biomeSpots.end(),[](auto const&j){return j.is_object();}));}
- int maxYExclusive()const{return field->generationHeight()-64;}
+ int maxYExclusive()const{return planningTerrain.field()->generationHeight()-64;}
  void sampleBiomes(int x,int z){
   if(!biomeSpots[27].is_object()){
-   auto island=field->inspectMushroomIsland(int(std::floor((x+32768)/1536.)),int(std::floor((z+32768)/1536.)));
+   auto island=planningTerrain.field()->inspectMushroomIsland(int(std::floor((x+32768)/1536.)),int(std::floor((z+32768)/1536.)));
    if(island.at("valid").get<bool>()){
-    int ix=island.at("x"),iz=island.at("z");auto q=field->surface(ix+32768,iz+32768);
+    int ix=island.at("x"),iz=island.at("z");auto q=planningTerrain.field()->surface(ix+32768,iz+32768);
     if(q.mushroom&&ix>=-searchRadius&&ix<searchRadius&&iz>=-searchRadius&&iz<searchRadius)
      if(auto y=test_teleport::aboveSurface(q.height,8,maxYExclusive()))
       biomeSpots[27]={{"x",ix},{"y",*y},{"z",iz},{"family","mushroom_island"}};
    }
   }
-  auto s=field->surface(x+32768,z+32768);
+  auto s=planningTerrain.field()->surface(x+32768,z+32768);
   auto y=test_teleport::aboveSurface(std::max({s.height+s.drip,s.water,s.lava}),8,maxYExclusive());
   if(y)for(size_t i=0;i<biomeSpots.size();++i)if(testBiomeAvailable(i)&&!biomeSpots[i].is_object()&&testBiomeMatches(int(i),s)){
-   if(testBiomes[i].biome==11&&!test_teleport::desertDestination(x,z,[&](int X,int Z){return field->surface(X+32768,Z+32768);}))continue;
-   if(testBiomes[i].biome==-6&&!test_teleport::plateauDestination(x,z,[&](int X,int Z){return field->surface(X+32768,Z+32768);}))continue;
+   if(testBiomes[i].biome==11&&!test_teleport::desertDestination(x,z,[&](int X,int Z){return planningTerrain.field()->surface(X+32768,Z+32768);}))continue;
+   if(testBiomes[i].biome==-6&&!test_teleport::plateauDestination(x,z,[&](int X,int Z){return planningTerrain.field()->surface(X+32768,Z+32768);}))continue;
    biomeSpots[i]={{"x",x},{"y",*y},{"z",z},{"family",testBiomes[i].key}};
   }
  }
@@ -107,13 +107,13 @@ struct StructureTestTeleport {
   // Once the common types are full, don't prepare rivers across an entire
   // continent just to reject obviously warm, non-desert sites. This only
   // orders the search: exhausted priority scans retry without this screen.
-  if(!priorityOnly||!field->streamed()||!input.at("config").value("deserts",J::object()).value("largeSandOnly",false))return true;
+  if(!priorityOnly||!planningTerrain.field()->streamed()||!planningTerrain.recipe().at("config").value("deserts",J::object()).value("largeSandOnly",false))return true;
   bool desertOnly=type==13&&full(6)&&full(7)&&full(8);
   bool coldOrDesert=type==12&&full(1)&&full(2)&&full(4);
   if(!desertOnly&&!coldOrDesert)return true;
   int x=cp.x*16+32768,z=cp.z*16+32768;
-  if(field->desertRegionWeight(x,z)>.4)return true;
-  return coldOrDesert&&!full(0)&&field->minimumNaturalTemperature(x,z)<.35;
+  if(planningTerrain.field()->desertRegionWeight(x,z)>.4)return true;
+  return coldOrDesert&&!full(0)&&planningTerrain.field()->minimumNaturalTemperature(x,z)<.35;
  }
  void save(){
   J out{{"identity",identity},{"complete",complete},{"visited",visited},{"cursor",cursor},
@@ -129,10 +129,10 @@ struct StructureTestTeleport {
   enabled=config.value("testTeleport",false);if(!enabled)return;
   auto activation=entity_store::read(terrainFolder()/"active-world.json");
   identity=activeWorld+":"+activation.at("worldSeed").get<std::string>()+":"+activation.at("sha256").get<std::string>()+":height-v1:desert-interior-v1";
-  if(field->unbounded())searchRadius=std::clamp(config.value("testSearchRadius",20000)/20000,1,5)*20000;
+  if(planningTerrain.field()->unbounded())searchRadius=std::clamp(config.value("testSearchRadius",20000)/20000,1,5)*20000;
   for(auto&s:spots)s=J::array();
   biomeCells=structure_test::expandingCells(16,searchRadius);
-  for(int t=0;t<14;++t){if(t==7&&!forest_capabilities::enabled(forest_capabilities::profile(input)))continue;int spacing=t==12?villageSpacing():t==13?32:extraSpec(t)->spacing;cells[t]=structure_test::expandingCells(spacing,searchRadius);}
+  for(int t=0;t<14;++t){if(t==7&&!forest_capabilities::enabled(forest_capabilities::profile(planningTerrain.recipe())))continue;int spacing=t==12?villageSpacing():t==13?32:extraSpec(t)->spacing;cells[t]=structure_test::expandingCells(spacing,searchRadius);}
   auto path=folder/"test-teleports.json";
   if(std::filesystem::exists(path))try{
    auto j=entity_store::read(path);
@@ -181,13 +181,15 @@ struct StructureTestTeleport {
 // mutex. Every live cache is restored even if a native planner throws.
 struct StructureTestPlanScope {
  PlanningHeights::SeparateField heightBoundary;
+ SavedNativeAuditBindings previousNative;
  StructureSession::Plans::ScopedExchange plans{structureSession.planning};
  decltype(structureSession.nativeRegistry)::DelegateMap delegates;
  decltype(cityLinks) links;decltype(cityNeighbourCache) neighbours;
  decltype(vegetationPairs) vegetation;std::vector<std::unique_ptr<StructureStart>> owned;
- void swap(){field.swap(structureTest.terrain);plans.exchange();extraDelegates.swap(delegates);cityLinks.swap(links);cityNeighbourCache.swap(neighbours);vegetationPairs.swap(vegetation);}
- StructureTestPlanScope(){swap();auditPlanningStarts=&owned;auditVillageDelegate=structureTest.delegate.get();}
- ~StructureTestPlanScope(){swap();auditPlanningStarts=nullptr;auditVillageDelegate=nullptr;}
+ terrain_runtime::StructurePlanningTerrain::ScopedUse terrain{planningTerrain, *structureTest.terrain};
+ void swapCaches(){plans.exchange();extraDelegates.swap(delegates);cityLinks.swap(links);cityNeighbourCache.swap(neighbours);vegetationPairs.swap(vegetation);}
+ StructureTestPlanScope(){swapCaches();auditPlanningStarts=&owned;auditVillageDelegate=structureTest.delegate.get();}
+ ~StructureTestPlanScope(){terrain.restore();swapCaches();previousNative.restore();}
 };
 void tickStructureTest(Level&level){
  auto&s=structureTest;if(!s.enabled||(s.complete&&s.biomesDone())||!s.error.empty()||interactionAuditActive||atlasCatalog.active)return;
@@ -195,7 +197,7 @@ void tickStructureTest(Level&level){
  try{
   auto dim=level.getOrCreateDimension(0).lock();if(!dim||!structureSession.templates.ready(TemplateGroup::Village))return;
   std::unique_lock guard(stageMutex,std::try_to_lock);if(!guard.owns_lock())return;
-  if(!s.started){s.terrain=std::make_unique<terrain_kernel::Field>(input, kernelContext);s.delegate=std::make_unique<TerrainVillageFeature>(structureSeed(*dim),dim->getBiomeRegistry());s.started=true;}
+  if(!s.started){s.terrain=std::make_unique<terrain_kernel::Field>(planningTerrain.recipe(), planningTerrain.context());s.delegate=std::make_unique<TerrainVillageFeature>(structureSeed(*dim),dim->getBiomeRegistry());s.started=true;}
   bool changed=false;
   int oldBiomes=s.biomeCount();
   {
@@ -216,7 +218,7 @@ void tickStructureTest(Level&level){
     auto cell=s.cells[type][s.cursor[type]++];++s.visited;
     ChunkPos cp=type==12?villageCandidate(cell.x,cell.z,seed):type==13?nativeCandidateForCell(cell.x,cell.z,seed):extraCandidate(*extraSpec(type),cell.x,cell.z,seed);
     if(cp.x*16>=-s.searchRadius&&cp.x*16<s.searchRadius&&cp.z*16>=-s.searchRadius&&cp.z*16<s.searchRadius&&structureChunkInside(cp.x,cp.z)&&s.priorityCandidate(type,cp)){
-     auto surface=field->surface(cp.x*16+32768,cp.z*16+32768);
+     auto surface=planningTerrain.field()->surface(cp.x*16+32768,cp.z*16+32768);
      s.sampleBiomes(cp.x*16,cp.z*16);
      int group=structure_test::group(type,type==12?villageStyle(surface.biome):surface.biome);
      bool duplicate=group>=0&&std::any_of(s.spots[group].begin(),s.spots[group].end(),[&](auto const&row){return row.at("anchor")==J::array({cp.x,cp.z});});
@@ -228,7 +230,7 @@ void tickStructureTest(Level&level){
        auto const&g=structure_test::Groups[group];int x=(box.min.x+box.max.x)/2,z=(box.min.z+box.max.z)/2;
        std::optional<int> y;
        if(worldgen_rules::extraUnderground(type)){int inside=box.min.y+4;if(test_teleport::validY(inside,s.maxYExclusive()))y=inside;}
-       else y=test_teleport::aboveSurface(std::max(box.max.y,field->surface(x+32768,z+32768).height),5,s.maxYExclusive());
+       else y=test_teleport::aboveSurface(std::max(box.max.y,planningTerrain.field()->surface(x+32768,z+32768).height),5,s.maxYExclusive());
        if(y){s.spots[group].push_back({{"x",x},{"y",*y},{"z",z},{"anchor",{cp.x,cp.z}},{"box",boxJson(box)},{"family",g.key}});changed=true;}
       }
      }

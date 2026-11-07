@@ -58,6 +58,8 @@ $cases = @(
     @{Name='canopy_forests'; Args=@((Join-Path $output 'inputs/positive.json'),(Join-Path $output 'canopy-natural.json'),'natural')},
     @{Name='canopy_forests'; Args=@((Join-Path $output 'inputs/positive.json'),(Join-Path $output 'canopy-reservations.json'),'reservations')},
     @{Name='structure_planning_height'; Args=@()},
+    @{Name='structure_planning_terrain'; Args=@((Join-Path $output 'inputs/positive.json'),(Join-Path $output 'planning-terrain'))},
+    @{Name='legacy_site_planning'; Args=@()},
     @{Name='legacy_vegetation_writer'; Args=@()},
     @{Name='village_jigsaw'; Args=@()},
     @{Name='forest_mushroom_features'; Args=@()},

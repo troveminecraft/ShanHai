@@ -141,6 +141,32 @@ void villageSurvey() {
         else
             require(style == -1 && seen.size() == 3, "eleven-block relief should stop survey early");
     }
+    State::Anchor center{-48, 32};
+    for (int biome : {7, 8}) {
+        std::vector<State::Anchor> seen;
+        auto selected = worldgen_rules::villageTemplateBiome(anchor, [&](int x, int z) {
+            seen.emplace_back(x, z);
+            Ground ground;
+            ground.biome = seen.back() == center ? biome : 7;
+            return ground;
+        });
+        require(selected == biome && seen.size() == 10 && seen[0] == center
+                && seen[1] == State::Anchor{-80, 0} && seen[5] == center,
+                "template survey lost the exact biome within a shared style or skipped the center resample");
+    }
+    std::vector<State::Anchor> seen;
+    auto wetCenter = [&](int x, int z) {
+        seen.emplace_back(x, z);
+        Ground ground;
+        if (seen.back() == center) ground.water = ground.height;
+        return ground;
+    };
+    require(!worldgen_rules::villageTemplateBiome(anchor, wetCenter)
+            && seen == std::vector<State::Anchor>{center}, "native template site sampled past an unsuitable center");
+    seen.clear();
+    require(worldgen_rules::villageSiteStyle(anchor, wetCenter) == -1
+            && seen.size() == 6 && seen[1] == State::Anchor{-80, 0} && seen.back() == center,
+            "layout survey skipped its original corner checks");
 }
 } // namespace
 

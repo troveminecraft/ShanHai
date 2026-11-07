@@ -26,8 +26,8 @@ std::vector<std::pair<int, int>> villagePopulationPlans;
 thread_local VillagePlan const *capturedVillageGround = nullptr;
 void placeVillageDecor(BlockSource &, ChunkPos, VillagePlan &, uint);
 auto& villages = structureSession.planning.villages();
-int villageSpacing(){return auditVillageSpacing?*auditVillageSpacing:liveVillageSpacing.load();}
-int villageReach(){return auditVillageReach?*auditVillageReach:liveVillageReach.load();}
+int villageSpacing() { return planningTerrain.villageSpacing(); }
+int villageReach() { return planningTerrain.villageReach(); }
 int villageChunkReach(){return (villageReach()+43)/16;}
 int villageCell(int v){return worldgen_rules::spacingCell(v,villageSpacing());}
 ChunkPos villageCandidate(int x, int z, uint seed) {
@@ -68,8 +68,8 @@ bool buildSharedVillage(StructureStart &start, VillagePlan &result, ChunkPos cp,
         for(size_t i=0;i<blueprint.pieces.size();++i)blueprint.pieces[i].populate=result.populationPieces[i];
     }
     auto plan = worldgen_rules::planVillageLayout(
-        blueprint, [](int x, int z) { return field->surface(x + 32768, z + 32768, false); },
-        [](int x, int z, uint32_t seed) { return nativegen::hash01(x, z, seed); }, field->generationHeight()-65);
+        blueprint, [](int x, int z) { return planningTerrain.field()->surface(x + 32768, z + 32768, false); },
+        [](int x, int z, uint32_t seed) { return nativegen::hash01(x, z, seed); }, planningTerrain.field()->generationHeight()-65);
     if (!plan.accepted) {
         result.diagnostics["layoutRejection"]=plan.rejection;
         return false;
@@ -147,22 +147,27 @@ void prepareVillagePlan(Dimension &d, ChunkPos cp, uint seed, VillagePlan &resul
     int wx = cp.x * 16, wz = cp.z * 16;
     if (!structureBoxInside(wx-villageReach(), wz-villageReach(), wx+villageReach(), wz+villageReach()))
         return;
-    auto sample = [](int x, int z) { return field->surface(x + 32768, z + 32768, false); };
-    auto center = sample(wx, wz);
-    int style = worldgen_rules::villageStyle(center.biome);
-    if (!worldgen_rules::villageSurfaceAllowed(center, style) ||
-        !worldgen_rules::villageSiteFits({cp.x, cp.z}, style, sample))
+    auto* terrain = planningTerrain.field();
+    auto sample = [terrain](int x, int z) { return terrain->surface(x + 32768, z + 32768, false); };
+    auto templateBiome = worldgen_rules::villageTemplateBiome({cp.x, cp.z}, sample);
+    if (!templateBiome)
         return;
-    bool ordered=input.at("config").value("orderedVillages",0)>=1;
-    if(ordered&&!worldgen_rules::villageTownOwner({cp.x,cp.z},seed,villageSpacing(),[&](int x,int z){auto c=villageCandidate(x,z,seed);return worldgen_rules::ChunkPosition{c.x,c.z};},[](int x,int z){return field->surface(x+32768,z+32768, false);})){result.diagnostics["layoutRejection"]="neighbouring-town";return;}
-    auto biome = d.getBiomeRegistry().lookupByName(villageBiome(center.biome));
+    bool ordered=planningTerrain.recipe().at("config").value("orderedVillages",0)>=1;
+    if (ordered && !worldgen_rules::villageTownOwner({cp.x, cp.z}, seed, villageSpacing(), [&](int x, int z) {
+        auto candidate = villageCandidate(x, z, seed);
+        return worldgen_rules::ChunkPosition{candidate.x, candidate.z};
+    }, sample)) {
+        result.diagnostics["layoutRejection"] = "neighbouring-town";
+        return;
+    }
+    auto biome = d.getBiomeRegistry().lookupByName(villageBiome(*templateBiome));
     if (!biome)
         return;
     FixedBiomeSource bs(*biome);
     VillageFeature f(seed, 32, 8, d.getBiomeRegistry());
     Random rng(seed, true);
     bedrock_compat::seedStructure(rng, cp.x, cp.z, 10387312, seed);
-    PlanningHeights heights(field.get(), PlanningHeightMode::Cache);
+    PlanningHeights heights(terrain, PlanningHeightMode::Cache);
     auto t = std::chrono::steady_clock::now();
     auto selected = VillageJigsaw::create(ordered, nullptr, [&] {
         return f.createStructureStart(d, bs, rng, cp, provider);
@@ -170,7 +175,7 @@ void prepareVillagePlan(Dimension &d, ChunkPos cp, uint seed, VillagePlan &resul
     auto& start = selected.start;
     if (!start || !start->isValid())
         return;
-    if (input.at("config").value("sharedRules", J::object()).value("villageSizeClasses", false)) {
+    if (planningTerrain.recipe().at("config").value("sharedRules", J::object()).value("villageSizeClasses", false)) {
         int baseline = villageBuildingCount(*start->pieces);
         auto budget =
             worldgen_rules::villageGrowthBudget({cp.x, cp.z}, seed, baseline, int(start->pieces->size()));
@@ -194,10 +199,10 @@ void prepareVillagePlan(Dimension &d, ChunkPos cp, uint seed, VillagePlan &resul
                                       {"actualBuildings", actual},
                                       {"pieceLimit", budget.pieces}};
     }
-    if(ordered&&!arrangeVillage(*start,result,cp,seed,center.biome,selected.factory))return;
+    if(ordered&&!arrangeVillage(*start,result,cp,seed,*templateBiome,selected.factory))return;
     auto size = result.diagnostics.value("size", J::object());
     auto arranged=result.diagnostics.value("ordered",J::object());
-    if (!buildSharedVillage(*start, result, cp, seed, center.biome))
+    if (!buildSharedVillage(*start, result, cp, seed, *templateBiome))
         return;
     if (!size.empty())
         result.diagnostics["size"] = std::move(size);
@@ -249,7 +254,7 @@ void villageTerrain(BlockSource &blocks, ChunkPos cp, VillagePlan const &plan) {
         throw std::runtime_error("Missing village ground material");
     for (int z = cp.z * 16; z < cp.z * 16 + 16; ++z)
         for (int x = cp.x * 16; x < cp.x * 16 + 16; ++x) {
-            auto s = field->surface(x + 32768, z + 32768, false);
+            auto s = planningTerrain.field()->surface(x + 32768, z + 32768, false);
             int target = villageGround(plan, x, z, s.height);
             worldgen_rules::writeStructureGroundColumn(x, z, s.height, target, s.biome, [&](auto p, auto b) {
                 auto block = b.name == "minecraft:air"           ? air
@@ -258,7 +263,7 @@ void villageTerrain(BlockSource &blocks, ChunkPos cp, VillagePlan const &plan) {
                              : b.name == "minecraft:sandstone"   ? sandstone
                                                                  : sand;
                 bedrock_compat::setBlockNoUpdate(blocks,{p.x, p.y, p.z}, *block);
-            }, field->generationHeight()-65);
+            }, planningTerrain.field()->generationHeight()-65);
         }
 }
 
@@ -276,7 +281,7 @@ unsigned clearUnsupportedGroundPlants(BlockSource &blocks, ChunkPos cp, int lo, 
             BlockPos q{p.x, p.y, p.z};
             return blocks.getBlock(q).canSurvive(blocks, q);
         },
-        [&](auto p) { clearPlantBlock(blocks, {p.x, p.y, p.z}, *air); }, field->generationHeight()-65);
+        [&](auto p) { clearPlantBlock(blocks, {p.x, p.y, p.z}, *air); }, planningTerrain.field()->generationHeight()-65);
 }
 unsigned placeVillage(BlockSource &blocks, ChunkPos cp, VillagePlan &plan, uint seed) {
     villageTerrain(blocks, cp, plan);
@@ -289,8 +294,8 @@ unsigned placeVillage(BlockSource &blocks, ChunkPos cp, VillagePlan &plan, uint 
         for (auto const &[xz, c] : plan.oasis) {
             if (chunk(xz.first) != cp.x || chunk(xz.second) != cp.z)
                 continue;
-            int h = field->surface(xz.first + 32768, xz.second + 32768, false).height;
-            for (int y = c.floor - 1; y <= std::min(field->generationHeight()-65, h + 2); ++y) {
+            int h = planningTerrain.field()->surface(xz.first + 32768, xz.second + 32768, false).height;
+            for (int y = c.floor - 1; y <= std::min(planningTerrain.field()->generationHeight()-65, h + 2); ++y) {
                 auto block = y < c.floor    ? soil
                              : y == c.floor ? (c.green ? grass : sand)
                              : y <= c.water ? water
@@ -311,10 +316,10 @@ unsigned placeVillage(BlockSource &blocks, ChunkPos cp, VillagePlan &plan, uint 
         for (int x = 0; x < 16; ++x) {
             int wx = cp.x * 16 + x, wz = cp.z * 16 + z;
             (*heights)[z * 16 + x] =
-                short(villageGround(plan, wx, wz, field->surface(wx + 32768, wz + 32768, false).height) + 1);
+                short(villageGround(plan, wx, wz, planningTerrain.field()->surface(wx + 32768, wz + 32768, false).height) + 1);
         }
     chunkPtr->setPreWorldGenHeightMap(std::move(heights));
-    BoundingBox clip{{cp.x * 16, -64, cp.z * 16}, {cp.x * 16 + 15, (field->generationHeight()-65), cp.z * 16 + 15}};
+    BoundingBox clip{{cp.x * 16, -64, cp.z * 16}, {cp.x * 16 + 15, (planningTerrain.field()->generationHeight()-65), cp.z * 16 + 15}};
     unsigned count = 0;
     for (auto op :
          worldgen_rules::villagePlacementOrder(plan.sharedBlueprint, *plan.sharedLayout, {cp.x, cp.z})) {
@@ -353,7 +358,7 @@ void inspectVillage(Dimension &d, VillagePlan const &plan, int canopyHeight = 3)
     b.max.x += 6;
     b.max.z += 6;
     b.min.y -= 10;
-    b.max.y = std::min((field->generationHeight()-65), b.max.y + canopyHeight);
+    b.max.y = std::min((planningTerrain.field()->generationHeight()-65), b.max.y + canopyHeight);
     ensureLoaded(d, b);
     auto &blocks = d.getBlockSourceFromMainChunkSource();
     std::map<std::string, uint16_t> ids;
@@ -394,8 +399,8 @@ VegetationPair &villageVegetationPair(VillagePlan const &plan) {
         }
         VegetationPair pair;
         pair.normal =
-            std::make_unique<terrain_kernel::Generator>(input, std::vector<std::array<int, 4>>{}, true, field.get());
-        pair.reserved = std::make_unique<terrain_kernel::Generator>(input, reservations, true, field.get());
+            std::make_unique<terrain_kernel::Generator>(planningTerrain.recipe(), std::vector<std::array<int, 4>>{}, true, planningTerrain.field());
+        pair.reserved = std::make_unique<terrain_kernel::Generator>(planningTerrain.recipe(), reservations, true, planningTerrain.field());
         it = vegetationPairs.emplace(key, std::move(pair)).first;
     }
     return it->second;
@@ -471,7 +476,7 @@ void repairStructurePlants(Dimension &d, int x, int z, bool village, bool apply)
                         auto q = bedrock_compat::transform(*i.mPos, Mirror::None, p.mRotation);
                         int xx = q.x + p.mPosition->x, zz = q.z + p.mPosition->z;
                         int ground =
-                            villageGround(*vp, xx, zz, field->surface(xx + 32768, zz + 32768, false).height);
+                            villageGround(*vp, xx, zz, planningTerrain.field()->surface(xx + 32768, zz + 32768, false).height);
                         keep.insert({xx, ground + q.y, zz});
                     }
                 }
@@ -528,7 +533,7 @@ void repairStructurePlants(Dimension &d, int x, int z, bool village, bool apply)
         for (auto const &r : changes)
             recorded.insert({r[0].get<int>(), r[1].get<int>(), r[2].get<int>()});
         std::vector<BlockPos> pending;
-        int top = std::min((field->generationHeight()-65), b.max.y + 64), bottom = std::max(-60, b.min.y - 8);
+        int top = std::min((planningTerrain.field()->generationHeight()-65), b.max.y + 64), bottom = std::max(-60, b.min.y - 8);
         auto enqueue = [&](int xx, int yy, int zz) {
             if (xx < area.min.x || xx > area.max.x || zz < area.min.z || zz > area.max.z || yy < bottom ||
                 yy > top || keep.contains({xx, yy, zz}) || !seen.insert({xx, yy, zz}).second)
@@ -555,7 +560,7 @@ void repairStructurePlants(Dimension &d, int x, int z, bool village, bool apply)
                 clearPlantBlock(blocks, q, *air);
             dirty.insert({chunk(q.x), chunk(q.z)});
             BlockPos up{q.x, q.y + 1, q.z};
-            if (up.y < (field->generationHeight()-64) && !keep.contains({up.x, up.y, up.z}) &&
+            if (up.y < (planningTerrain.field()->generationHeight()-64) && !keep.contains({up.x, up.y, up.z}) &&
                 blocks.getBlock(up).getTypeName() == "minecraft:snow_layer")
                 clearPlantBlock(blocks, up, *air);
             for (auto step : {BlockPos{1, 0, 0}, BlockPos{-1, 0, 0}, BlockPos{0, 1, 0}, BlockPos{0, -1, 0},

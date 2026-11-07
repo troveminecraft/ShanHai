@@ -52,7 +52,8 @@
 #include "runtime/StructurePopulationState.h"
 #include "runtime/NativeStructureRegistryState.h"
 #include "runtime/StructurePlanState.h"
-#include "runtime/StructureTemplateSources.h"
+#include "runtime/StructurePlanningTerrain.h"
+#include "runtime/StructureTemplateLoad.h"
 #include "runtime/StructureTemplateWarmup.h"
 #include "runtime/StructureStartOwnership.h"
 #include "NativePlanTypes.h"
@@ -227,20 +228,13 @@ std::string const &worldIdentity() {
 }
 #endif
 J report;
-std::atomic_int liveVillageSpacing{32};
-std::atomic_int liveVillageReach{worldgen_rules::VillageReach};
-thread_local std::optional<int> auditVillageReach;
-thread_local std::optional<int> auditVillageSpacing;
 class TerrainScatteredFeature;
 class TerrainVillageFeature;
 class TerrainExtraFeature;
 using terrain_runtime::TemplateGroup;
 struct StructureSession {
     terrain_runtime::WorldTasks tasks;
-    J input;
-    std::vector<std::string> biomeNames;
-    terrain_kernel::ContextPtr kernelContext;
-    std::unique_ptr<terrain_kernel::Field> field;
+    terrain_runtime::StructurePlanningTerrain terrain;
     terrain_runtime::StructureVegetationState vegetation;
     terrain_runtime::StructureTemplateWarmup templates;
     terrain_runtime::StructurePopulationState<StructureStart*, BoundingBox> population;
@@ -252,16 +246,13 @@ struct StructureSession {
     Plans planning;
 };
 StructureSession structureSession;
-auto& input=structureSession.input;
-auto& worldBiomeNames=structureSession.biomeNames;
-auto& field=structureSession.field;
-auto& kernelContext=structureSession.kernelContext;
+auto& planningTerrain = structureSession.terrain;
 auto& structureTasks=structureSession.tasks;
 bool structureIncluded(std::string_view name) {
     return worldgen_rules::publicStructureIncluded(name);
 }
 bool structureInfinite() {
-    return field && field->unbounded();
+    return planningTerrain.unbounded();
 }
 bool structureChunkInside(int x, int z) {
     return structureInfinite() ? terrain_bounds::gameContainsChunk(x, z)
@@ -287,7 +278,7 @@ class SurfaceProvider final : public IPreliminarySurfaceProvider {
     std::optional<short> getPreliminarySurfaceLevel(DividedPos2d<4> p) const override {
         ++calls;
         int h = overrideHeight > -32768 ? overrideHeight
-                                        : field->surface(p.x * 4 + 32768, p.z * 4 + 32768).height;
+                                        : planningTerrain.field()->surface(p.x * 4 + 32768, p.z * 4 + 32768).height;
         if (samples.size() < 32)
             samples.push_back(J{{"x", p.x}, {"z", p.z}, {"sampleHeight", h}});
         return short(h + 1);
@@ -297,6 +288,16 @@ SurfaceProvider provider;
 thread_local std::optional<uint> auditPlanningSeed;
 thread_local std::vector<std::unique_ptr<StructureStart>> *auditPlanningStarts = nullptr;
 thread_local VillageFeature *auditVillageDelegate = nullptr;
+struct SavedNativeAuditBindings {
+    decltype(auditPlanningSeed) seed = auditPlanningSeed;
+    decltype(auditPlanningStarts) starts = auditPlanningStarts;
+    decltype(auditVillageDelegate) delegate = auditVillageDelegate;
+    void restore() const noexcept {
+        auditPlanningSeed = seed;
+        auditPlanningStarts = starts;
+        auditVillageDelegate = delegate;
+    }
+};
 uint structureSeed(Dimension &d) {
     return auditPlanningSeed ? *auditPlanningSeed : bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
 }
@@ -325,45 +326,34 @@ void ensureLoaded(Dimension &dim, BoundingBox const &b) {
         }
 }
 void initialize() {
-    if (!field) {
-        input = entity_store::read((terrainFolder() / "native/native-input.json"));
-        auto metadata=entity_store::read(terrainFolder()/"terrain.json");
-        forest_capabilities::requireMatch(input,metadata);
+    if (planningTerrain.field())
+        return;
+    auto recipe = entity_store::read(terrainFolder() / "native/native-input.json");
+    auto metadata = entity_store::read(terrainFolder() / "terrain.json");
 #ifdef SHANHAI_MC_26_51
-        forest_capabilities::requireHost(metadata,true);
+    constexpr bool modern = true;
 #else
-        forest_capabilities::requireHost(metadata,false);
+    constexpr bool modern = false;
 #endif
-        worldBiomeNames=metadata.at("biomeNames").get<std::vector<std::string>>();
-        // The executable owns structure policy. Old seed packages must not silently
-        // select a different planner on BDS than on the Windows client.
-        auto &rules = input["config"]["sharedRules"];
-        auto previous = rules.value("revision", std::string{});
-        rules["source"] = "llbds";
-        rules["revision"] = worldgen_rules::StructurePlanRevision;
-        rules["villageSizeClasses"] = true;
-        kernelContext = std::make_shared<terrain_kernel::Context>();
-        // Private to this host/world; never retain a previous world's directories.
-        kernelContext->storage(input, terrainFolder() / "regional-cache");
-        field = std::make_unique<terrain_kernel::Field>(input, kernelContext);
-        liveVillageSpacing.store(worldgen_rules::configuredVillageSpacing(input.at("config").value("villageSpacing",32)));
-        rules["villageSpacing"] = liveVillageSpacing.load();
-        liveVillageReach.store(input.at("config").value("orderedVillages",0)>=1?worldgen_rules::OrderedVillageReach:worldgen_rules::VillageReach);
-        rules["villageReach"]=liveVillageReach.load();
+    auto reportRules = [](std::string const& previous, J const& rules) {
         std::ofstream(folder / "effective-structure-rules.json")
             << J{{"world", activeWorld}, {"savedRevision", previous}, {"effective", rules}}.dump(2);
-        structureTasks.open();
-    }
+    };
+    planningTerrain.open(std::move(recipe), metadata, modern, terrainFolder() / "regional-cache",
+                         structureTasks, reportRules);
 }
 // Point-query adapter for legacy scattered-feature eligibility only.
 // Inherited bulk fill/area methods are intentionally not installed in world generation.
 class TerrainPointBiomes final : public FixedBiomeSource {
+    terrain_kernel::Field& terrain;
     std::vector<Biome const *> entries;
 
   public:
-    TerrainPointBiomes(Dimension &d, Biome const &fallback) : FixedBiomeSource(fallback) {
-        J metadata = entity_store::read((terrainFolder() / "terrain.json"));
-        for (std::string name : metadata["biomeNames"]) {
+    TerrainPointBiomes(Dimension &d, Biome const &fallback, terrain_runtime::StructurePlanningTerrain const& planning)
+        : FixedBiomeSource(fallback), terrain(*planning.field()) {
+        auto const& names = planning.biomeNames();
+        entries.reserve(names.size());
+        for (auto const& name : names) {
             auto b = d.getBiomeRegistry().lookupByName(name);
             if (!b)
                 b = d.getBiomeRegistry().lookupByName("minecraft:" + name);
@@ -374,7 +364,7 @@ class TerrainPointBiomes final : public FixedBiomeSource {
     }
     Biome const *_getBiome(GetBiomeOptions const &options) const override {
         auto const &p = *options.mBlockPos;
-        auto s = field->surface(p.x + 32768, p.z + 32768);
+        auto s = terrain.surface(p.x + 32768, p.z + 32768);
         return entries.at(s.biome);
     }
 };
@@ -425,14 +415,14 @@ J scanCandidates(Dimension &dim, int mode) {
         }
     } reset;
     initialize();
-    PlanningHeights heights(field.get(), mode >= 3 ? PlanningHeightMode::Adapt : PlanningHeightMode::Native);
+    PlanningHeights heights(planningTerrain.field(), mode >= 3 ? PlanningHeightMode::Adapt : PlanningHeightMode::Native);
     auto biome = dim.getBiomeRegistry().lookupByName("desert");
     if (!biome)
         biome = dim.getBiomeRegistry().lookupByName("minecraft:desert");
     if (!biome)
         throw std::runtime_error("Vanilla desert missing");
     FixedBiomeSource fixed(*biome);
-    TerrainPointBiomes actual(dim, *biome);
+    TerrainPointBiomes actual(dim, *biome, planningTerrain);
     BiomeSource const &biomes = mode >= 5 ? static_cast<BiomeSource const &>(actual) : fixed;
     auto worldSeed = bedrock_compat::seed(bedrock_compat::level(dim).getLevelData());
     uint seed = worldSeed.to32BitRandomSeed();
@@ -462,14 +452,14 @@ J scanCandidates(Dimension &dim, int mode) {
             if (!feature.isFeatureChunk(biomes, random, cp, seed, provider, dim))
                 continue;
             ++candidates;
-            auto s = field->surface(x * 16 + 32768, z * 16 + 32768);
+            auto s = planningTerrain.field()->surface(x * 16 + 32768, z * 16 + 32768);
             if (s.biome != 11 || s.water >= s.height || s.lake || s.river || s.volcanic || s.stone)
                 continue;
             int lo = INT_MAX, hi = -64;
             bool fit = true;
             for (int dz = -8; dz <= 32; dz += 8)
                 for (int dx = -8; dx <= 32; dx += 8) {
-                    auto a = field->surface(x * 16 + dx + 32768, z * 16 + dz + 32768);
+                    auto a = planningTerrain.field()->surface(x * 16 + dx + 32768, z * 16 + dz + 32768);
                     lo = std::min(lo, a.height);
                     hi = std::max(hi, a.height);
                     fit &= a.biome == 11 && !a.lake && !a.river && a.water < a.height;
@@ -506,7 +496,7 @@ void plan(Dimension &dim, int x, int z) {
     unsigned desert = 0;
     for (int dz = -8; dz <= 32; dz += 4)
         for (int dx = -8; dx <= 32; dx += 4) {
-            auto s = field->surface(x + dx + 32768, z + dz + 32768);
+            auto s = planningTerrain.field()->surface(x + dx + 32768, z + dz + 32768);
             lo = std::min(lo, s.height);
             hi = std::max(hi, s.height);
             desert += s.biome == 11 && !s.lake && !s.river && s.water < s.height;
@@ -522,7 +512,7 @@ void plan(Dimension &dim, int x, int z) {
     provider.calls = 0;
     provider.samples = J::array();
     auto t = std::chrono::steady_clock::now();
-    pending = bedrock_compat::scatteredStart(dim,biomes, field->seaLevel(), chunk(x), chunk(z), provider);
+    pending = bedrock_compat::scatteredStart(dim,biomes, planningTerrain.field()->seaLevel(), chunk(x), chunk(z), provider);
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
     if (!pending->isValid() || pending->pieces->empty())
         throw std::runtime_error("Vanilla blueprint returned no structure");
@@ -537,7 +527,7 @@ void plan(Dimension &dim, int x, int z) {
                {"heightQueries", provider.calls},
                {"heightQuerySamples", provider.samples},
                {"planMs", ms},
-               {"terrainSeed", input["config"]["seed"]}};
+               {"terrainSeed", planningTerrain.recipe().at("config").at("seed")}};
     save();
 }
 void naturalPlan(Dimension &dim, int x, int z) {
@@ -545,14 +535,14 @@ void naturalPlan(Dimension &dim, int x, int z) {
     auto b = dim.getBiomeRegistry().lookupByName("minecraft:desert");
     if (!b)
         throw std::runtime_error("No desert");
-    TerrainPointBiomes biomes(dim, *b);
+    TerrainPointBiomes biomes(dim, *b, planningTerrain);
     uint seed = bedrock_compat::seed(bedrock_compat::level(dim).getLevelData()).to32BitRandomSeed();
     RandomScatteredLargeFeature feature(seed);
     Random random(seed, true);
     ChunkPos requested{chunk(x), chunk(z)};
     auto candidate = StructureFeature::getChunkPosInSpace(requested, random, seed, feature.mSpacing,
                                                           feature.mMinSeparation, 0xdb1471, false);
-    PlanningHeights heights(field.get(), PlanningHeightMode::Adapt);
+    PlanningHeights heights(planningTerrain.field(), PlanningHeightMode::Adapt);
     if (!feature.isFeatureChunk(biomes, random, candidate, seed, provider, dim))
         throw std::runtime_error("Native candidate rejected actual biome or terrain");
     plan(dim, candidate.x * 16, candidate.z * 16);
@@ -573,15 +563,15 @@ void place(Dimension &dim) {
     if (!pending || report.value("phase", std::string{}) != "planned")
         throw std::runtime_error("Plan first; no repeat placement");
     auto b = *pending->boundingBox;
-    BoundingBox local{{b.min.x - 16, -64, b.min.z - 16}, {b.max.x + 16, (field->generationHeight()-65), b.max.z + 16}};
+    BoundingBox local{{b.min.x - 16, -64, b.min.z - 16}, {b.max.x + 16, (planningTerrain.field()->generationHeight()-65), b.max.z + 16}};
     ensureLoaded(dim, local);
     auto &blocks = dim.getBlockSourceFromMainChunkSource();
     J timings = J::array();
     for (int z = chunk(b.min.z); z <= chunk(b.max.z); ++z)
         for (int x = chunk(b.min.x); x <= chunk(b.max.x); ++x) {
-            Random random(input["config"]["seed"].get<uint32_t>() ^ uint(x) * 73856093u ^ uint(z) * 19349663u,
+            Random random(planningTerrain.recipe().at("config").at("seed").get<uint32_t>() ^ uint(x) * 73856093u ^ uint(z) * 19349663u,
                           true);
-            BoundingBox clip{{x * 16, -64, z * 16}, {x * 16 + 15, (field->generationHeight()-65), z * 16 + 15}};
+            BoundingBox clip{{x * 16, -64, z * 16}, {x * 16 + 15, (planningTerrain.field()->generationHeight()-65), z * 16 + 15}};
             auto t = std::chrono::steady_clock::now();
             bool ok = pending->postProcess(blocks, random, clip);
             timings.push_back(
@@ -605,7 +595,7 @@ void inspect(Dimension &dim) {
     }
     auto b = boxFromJson(report["box"]);
     b.min.y = std::max(-60, b.min.y - 16);
-    b.max.y = std::min((field->generationHeight()-65), b.max.y + 8);
+    b.max.y = std::min((planningTerrain.field()->generationHeight()-65), b.max.y + 8);
     ensureLoaded(dim, b);
     auto &blocks = dim.getBlockSourceFromMainChunkSource();
     J counts = J::object(), chests = J::array(), interior = J::object(), functional = J::array();
@@ -712,7 +702,7 @@ class Mod {
         auto activation = entity_store::read(terrainFolder() / "active-world.json");
         activeWorld = terrain_runtime::structureWorldName(activation);
         terrain_runtime::validateStructureBinding(activation,
-                                                  entity_store::read(terrainFolder() / "terrain.json"), input,
+                                                  entity_store::read(terrainFolder() / "terrain.json"), planningTerrain.recipe(),
                                                   entity_store::read(worldFolder() / "karma-worldgen.json"));
         if (auto level = ll::service::getLevel();
             level &&
@@ -1013,7 +1003,7 @@ class Mod {
                     for (int z = chunk(b.min.z); z <= chunk(b.max.z); ++z)
                         for (int x = chunk(b.min.x); x <= chunk(b.max.x); ++x)
                             queueStructureEntities(p.start,
-                                                   {{x * 16, -64, z * 16}, {x * 16 + 15, (field->generationHeight()-65), z * 16 + 15}},
+                                                   {{x * 16, -64, z * 16}, {x * 16 + 15, (planningTerrain.field()->generationHeight()-65), z * 16 + 15}},
                                                    "village", anchor, seed);
                     out.success("LAB village entities queued {}", nativeEntityJobs.size());
                 } catch (std::exception const &e) {
@@ -1135,7 +1125,7 @@ class Mod {
                         throw std::runtime_error("Not loaded or map missing");
                     auto const &hm = *ch->mPreWorldGenHeightmap;
                     out.success("LAB preheight stored={} actual={}", hm.at((z & 15) * 16 + (x & 15)),
-                                field->surface(x + 32768, z + 32768).height);
+                                planningTerrain.field()->surface(x + 32768, z + 32768).height);
                 } catch (std::exception const &e) {
                     out.error("LAB error {}", e.what());
                 }
@@ -1244,7 +1234,7 @@ class Mod {
                         Random rng(seed, true);
                         ChunkPos cp{169, -595};
                         bedrock_compat::seedStructure(rng, cp.x, cp.z, 10387312, seed);
-                        PlanningHeights heights(field.get(), PlanningHeightMode::Cache);
+                        PlanningHeights heights(planningTerrain.field(), PlanningHeightMode::Cache);
                         auto start = VillageJigsaw::create(false, nullptr, [&] {
                             return f.createStructureStart(d, bs, rng, cp, provider);
                         }).start;
@@ -1500,7 +1490,7 @@ class Mod {
                         ChunkPos cp{chunk(std::get<int>(*c["x"].as_ptr())),
                                     chunk(std::get<int>(*c["z"].as_ptr()))};
                         bedrock_compat::seedStructure(rng, cp.x, cp.z, 10387312, seed);
-                        PlanningHeights heights(field.get(), PlanningHeightMode::Adapt);
+                        PlanningHeights heights(planningTerrain.field(), PlanningHeightMode::Adapt);
                         auto t = std::chrono::steady_clock::now();
                         auto start = VillageJigsaw::create(false, nullptr, [&] {
                             return feature.createStructureStart(d, bs, rng, cp, provider);
@@ -1549,7 +1539,7 @@ class Mod {
                     auto &d = dimension(o);
                     ChunkPos cp{chunk(std::get<int>(*c["x"].as_ptr())),
                                 chunk(std::get<int>(*c["z"].as_ptr()))};
-                    int floor = field->surface(cp.x * 16 + 32768, cp.z * 16 + 32768).height;
+                    int floor = planningTerrain.field()->surface(cp.x * 16 + 32768, cp.z * 16 + 32768).height;
                     pendingIgloo =
                         planIgloo(d, cp, bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed(), floor);
                     J parts = J::array();
@@ -1594,7 +1584,7 @@ class Mod {
                     else
                         for (auto cp : chunks)
                             placeIgloo(blocks, *pendingIgloo,
-                                       {{cp.x * 16, -64, cp.z * 16}, {cp.x * 16 + 15, (field->generationHeight()-65), cp.z * 16 + 15}});
+                                       {{cp.x * 16, -64, cp.z * 16}, {cp.x * 16 + 15, (planningTerrain.field()->generationHeight()-65), cp.z * 16 + 15}});
                     for (auto cp : chunks)
                         bedrock_compat::markUnsaved(*d.getChunkSource().getExistingChunk(cp));
                     inspect(d);
@@ -1612,7 +1602,7 @@ class Mod {
                 try {
                     auto &d = dimension(o);
                     int x = std::get<int>(*c["x"].as_ptr()), z = std::get<int>(*c["z"].as_ptr());
-                    report = J{{"box", {x - 16, -60, z - 16, x + 24, (field->generationHeight()-65), z + 24}}};
+                    report = J{{"box", {x - 16, -60, z - 16, x + 24, (planningTerrain.field()->generationHeight()-65), z + 24}}};
                     inspect(d);
                     out.success("LAB inspected wide");
                 } catch (std::exception const &e) {
@@ -1917,8 +1907,7 @@ class Mod {
         });
         structureSession.templates.clearAfterDrain(TemplateGroup::Mansion);
         structureSession.templates.clearAfterDrain(TemplateGroup::Village);
-        field.reset();
-        kernelContext.reset();
+        planningTerrain.releaseFieldAfterDrain();
         return true;
     }
     bool unload() {

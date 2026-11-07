@@ -23,7 +23,7 @@ void reportStructureFailure(std::string_view phase, std::exception const &error,
     constexpr auto version=shanhai_release::Structures;
 #endif
     terrain_runtime::writeFailure(folder/"structure-failure.json",terrain_runtime::failureRecord(
-        "structures",version,phase,input.value("seedManifest",J::object()).value("terrainSeed",J(nullptr)),
+        "structures",version,phase,planningTerrain.recipe().value("seedManifest",J::object()).value("terrainSeed",J(nullptr)),
         activeWorld,chunk,error.what(),"Structure stage paused. Preserve the world and diagnostics; correct the cause before restarting."));
     } catch(...) {}
     std::ofstream out(folder / "structure-failure.txt");
@@ -102,7 +102,7 @@ bool placeScatteredNative(BlockSource &blocks, AutoBlueprint &plan, Random &rng,
                     continue;
                 queueStructureEntities(plan.start,
                                        {{owner.first * 16, -64, owner.second * 16},
-                                        {owner.first * 16 + 15, field->generationHeight()-65, owner.second * 16 + 15}},
+                                        {owner.first * 16 + 15, planningTerrain.field()->generationHeight()-65, owner.second * 16 + 15}},
                                        "igloo", {int(plan.start->chunkX), int(plan.start->chunkZ)}, seed);
             }
         }
@@ -120,7 +120,7 @@ bool placeScatteredNative(BlockSource &blocks, AutoBlueprint &plan, Random &rng,
                 if (!biome)
                     throw std::runtime_error("Native scattered biome missing");
                 FixedBiomeSource source(*biome);
-                auto local = bedrock_compat::scatteredStart(d,source, field->seaLevel(), recipe.anchor.x, recipe.anchor.z, provider);
+                auto local = bedrock_compat::scatteredStart(d,source, planningTerrain.field()->seaLevel(), recipe.anchor.x, recipe.anchor.z, provider);
                 int dy = worldgen_rules::scatteredFreshMove(recipe, sharedBox(*local->boundingBox));
                 bedrock_compat::moveBoundingBoxes(*local,dy);
                 for (auto &piece : *local->pieces)
@@ -162,14 +162,14 @@ bool placeScatteredNative(BlockSource &blocks, AutoBlueprint &plan, Random &rng,
             });
     auto &d = bedrock_compat::dimension(blocks);
     auto cp = ChunkPos{plan.start->chunkX, plan.start->chunkZ};
-    auto s = field->surface(cp.x * 16 + 32768, cp.z * 16 + 32768);
+    auto s = planningTerrain.field()->surface(cp.x * 16 + 32768, cp.z * 16 + 32768);
     auto b = d.getBiomeRegistry().lookupByName(s.biome == 11   ? "minecraft:desert"
                                                : s.biome == 13 ? "minecraft:jungle"
                                                                : "minecraft:swampland");
     if (!b)
         throw std::runtime_error("Native scattered biome missing");
     FixedBiomeSource source(*b);
-    auto localOwner=bedrock_compat::scatteredStart(d,source,field->seaLevel(),cp.x,cp.z,provider);auto& local=*localOwner;
+    auto localOwner=bedrock_compat::scatteredStart(d,source,planningTerrain.field()->seaLevel(),cp.x,cp.z,provider);auto& local=*localOwner;
     int floor = static_cast<ScatteredFeaturePiece *>((*plan.start->pieces)[0].get())->mHeightPosition;
     bedrock_compat::moveBoundingBoxes(local,floor - local.boundingBox->min.y);
     for (auto &piece : *local.pieces)
@@ -299,7 +299,7 @@ void prepareScatteredPlan(Dimension &dim, ChunkPos candidate, uint seed, AutoBlu
     int x = candidate.x * 16, z = candidate.z * 16;
     if (!structureBoxInside(x, z, x + 20, z + 20))
         return;
-    auto center = field->surface(x + 32768, z + 32768);
+    auto center = planningTerrain.field()->surface(x + 32768, z + 32768);
     if (!structureIncluded(worldgen_rules::scatteredName(center.biome)) ||
         !worldgen_rules::scatteredCenterAllowed(center))
         return;
@@ -310,7 +310,7 @@ void prepareScatteredPlan(Dimension &dim, ChunkPos candidate, uint seed, AutoBlu
     if (!biome)
         throw std::runtime_error("Missing native biome");
     FixedBiomeSource source(*biome);
-    auto start = bedrock_compat::scatteredStart(dim,source, field->seaLevel(), candidate.x, candidate.z, provider);
+    auto start = bedrock_compat::scatteredStart(dim,source, planningTerrain.field()->seaLevel(), candidate.x, candidate.z, provider);
     if (!start->isValid())
         return;
     auto initial = *start->boundingBox;
@@ -323,17 +323,17 @@ void prepareScatteredPlan(Dimension &dim, ChunkPos candidate, uint seed, AutoBlu
             initial.min.y < -58)
             return;
     }
-    int lo = field->generationHeight()-64, hi = -64, total = 0;
+    int lo = planningTerrain.field()->generationHeight()-64, hi = -64, total = 0;
     // Full footprint (441 columns), only after the cheap native spacing rejection.
     int columns = 0;
     std::optional<worldgen_rules::FrozenIglooPlan> sharedIgloo;
     if (worldgen_rules::sharedStructurePlan(
-            input.at("config").value("sharedRules", J::object()).value("revision", std::string{}))) {
-        auto sample = [](int x, int z) { return field->surface(x + 32768, z + 32768); };
+            planningTerrain.recipe().at("config").value("sharedRules", J::object()).value("revision", std::string{}))) {
+        auto sample = [](int x, int z) { return planningTerrain.field()->surface(x + 32768, z + 32768); };
         worldgen_rules::ScatteredLayoutPlan fit;
         if (igloo) {
             sharedIgloo = sharedIglooGeometry(*igloo);
-            fit = worldgen_rules::fitFrozenIglooFloor(*sharedIgloo, center.biome, sample, field->generationHeight()-65);
+            fit = worldgen_rules::fitFrozenIglooFloor(*sharedIgloo, center.biome, sample, planningTerrain.field()->generationHeight()-65);
         } else
             fit = worldgen_rules::planScatteredLayout({{initial.min.x, initial.min.y, initial.min.z},
                                                        {initial.max.x, initial.max.y, initial.max.z}},
@@ -347,7 +347,7 @@ void prepareScatteredPlan(Dimension &dim, ChunkPos candidate, uint seed, AutoBlu
     } else {
         for (int zz = initial.min.z; zz <= initial.max.z; ++zz)
             for (int xx = initial.min.x; xx <= initial.max.x; ++xx) {
-                auto s = field->surface(xx + 32768, zz + 32768);
+                auto s = planningTerrain.field()->surface(xx + 32768, zz + 32768);
                 if (!worldgen_rules::scatteredFootprintAllowed(s, center.biome))
                     return;
                 lo = std::min(lo, s.height);
@@ -358,10 +358,10 @@ void prepareScatteredPlan(Dimension &dim, ChunkPos candidate, uint seed, AutoBlu
                     return;
             }
     }
-    TerrainPointBiomes actual(dim, *biome);
+    TerrainPointBiomes actual(dim, *biome, planningTerrain);
     RandomScatteredLargeFeature feature(seed);
     Random rng(seed, true);
-    PlanningHeights heights(field.get(), PlanningHeightMode::Adapt);
+    PlanningHeights heights(planningTerrain.field(), PlanningHeightMode::Adapt);
     if (!feature.isFeatureChunk(actual, rng, candidate, seed, provider, dim))
         return;
     // Bind the whole-footprint ground level before any per-chunk writes. This avoids
@@ -397,7 +397,7 @@ void prepareScatteredPlan(Dimension &dim, ChunkPos candidate, uint seed, AutoBlu
             *p->mBoundingBox = igloo->bounds;
         plan.igloo = std::move(igloo);
         if (worldgen_rules::sharedStructurePlan(
-                input.at("config").value("sharedRules", J::object()).value("revision", std::string{}))) {
+                planningTerrain.recipe().at("config").value("sharedRules", J::object()).value("revision", std::string{}))) {
             compileIglooProgram(*plan.igloo);
             if (plan.igloo->ladders && !auditPlanningStarts)
                 population.emplace(iglooPopulationPlans, std::pair{candidate.x, candidate.z});
@@ -410,9 +410,9 @@ void prepareScatteredPlan(Dimension &dim, ChunkPos candidate, uint seed, AutoBlu
     plan.hi = hi;
     if ((center.biome == 13 || center.biome == 10) &&
         worldgen_rules::sharedStructurePlan(
-            input.at("config").value("sharedRules", J::object()).value("revision", std::string{})))
+            planningTerrain.recipe().at("config").value("sharedRules", J::object()).value("revision", std::string{})))
         plan.fragments = worldgen_rules::planScatteredFragments(center.biome, {candidate.x, candidate.z},
-                                                                seed, sharedBox(*start->boundingBox), floor, field->generationHeight()-65);
+                                                                seed, sharedBox(*start->boundingBox), floor, planningTerrain.field()->generationHeight()-65);
     terrain_runtime::publishPlannedStart(plan, start, auditPlanningStarts, [&](auto &owner) {
         terrain_runtime::storeNativeStart(registeredFeature(dim), candidate, owner);
     });
@@ -496,12 +496,12 @@ VegetationPair &structureVegetationPair(AutoBlueprint const &plan) {
             vegetationPairs.erase(vegetationPairs.begin());
         VegetationPair pair;
         pair.normal =
-            std::make_unique<terrain_kernel::Generator>(input, std::vector<std::array<int, 4>>{}, true, field.get());
+            std::make_unique<terrain_kernel::Generator>(planningTerrain.recipe(), std::vector<std::array<int, 4>>{}, true, planningTerrain.field());
         pair.reserved = std::make_unique<terrain_kernel::Generator>(
-            input,
+            planningTerrain.recipe(),
             std::vector<std::array<int, 4>>{
                 {b.min.x + 32756, b.min.z + 32756, b.max.x + 32780, b.max.z + 32780}},
-            true, field.get());
+            true, planningTerrain.field());
         it = vegetationPairs.emplace(key, std::move(pair)).first;
     }
     return it->second;
@@ -645,7 +645,7 @@ bool runAutomaticStage(Level &level, ChunkViewSource &view) {
                 if (!(b.max.x < cp->x * 16 || b.min.x > cp->x * 16 + 15 || b.max.z < cp->z * 16 ||
                       b.min.z > cp->z * 16 + 15))
                     queueStructureEntities(
-                        p.start, {{cp->x * 16, -64, cp->z * 16}, {cp->x * 16 + 15, field->generationHeight()-65, cp->z * 16 + 15}},
+                        p.start, {{cp->x * 16, -64, cp->z * 16}, {cp->x * 16 + 15, planningTerrain.field()->generationHeight()-65, cp->z * 16 + 15}},
                         "village", anchor, seed);
                 continue;
             }
@@ -659,7 +659,7 @@ bool runAutomaticStage(Level &level, ChunkViewSource &view) {
                 pieces = placeVillage(blocks, *cp, p, seed);
             if (pieces)
                 queueStructureEntities(
-                    p.start, {{cp->x * 16, -64, cp->z * 16}, {cp->x * 16 + 15, field->generationHeight()-65, cp->z * 16 + 15}},
+                    p.start, {{cp->x * 16, -64, cp->z * 16}, {cp->x * 16 + 15, planningTerrain.field()->generationHeight()-65, cp->z * 16 + 15}},
                     "village", anchor, seed);
             bedrock_compat::requestSave(*center);
             terrain_runtime::DeferredDiagnosticLine(folder / "village-placements.jsonl")
@@ -708,7 +708,7 @@ bool runAutomaticStage(Level &level, ChunkViewSource &view) {
             }
             if (!intersects)
                 continue;
-            BoundingBox clip{{cp->x * 16, -64, cp->z * 16}, {cp->x * 16 + 15, field->generationHeight()-65, cp->z * 16 + 15}};
+            BoundingBox clip{{cp->x * 16, -64, cp->z * 16}, {cp->x * 16 + 15, planningTerrain.field()->generationHeight()-65, cp->z * 16 + 15}};
             Random rng(seed, true);
             bedrock_compat::seedStructure(rng, cp->x, cp->z, 14357617, seed);
             auto t = std::chrono::steady_clock::now();
@@ -821,14 +821,14 @@ std::optional<bool> locateNativeStructure(Dimension &d, HashedString type, Block
             type.getString() == "minecraft:jungle_pyramid" || type.getString() == "minecraft:swamp_hut" ||
             type.getString() == "minecraft:igloo") {
             auto biome = d.getBiomeRegistry().lookupByName("minecraft:plains");
-            TerrainPointBiomes actual(d, *biome);
+            TerrainPointBiomes actual(d, *biome, planningTerrain);
             return f.getNearestGeneratedFeature(d, actual, from, result, provider, fresh,
                                                 std::optional<HashedString>{type});
         }
         if (type != *f.mStructureFeatureType)
             return {};
         auto biome = d.getBiomeRegistry().lookupByName("minecraft:plains");
-        TerrainPointBiomes actual(d, *biome);
+        TerrainPointBiomes actual(d, *biome, planningTerrain);
         // Void's modern structure-set registry is empty; dispatch the registered
         // legacy feature directly, preserving the vanilla /locate command result.
         return f.getNearestGeneratedFeature(d, actual, from, result, provider, fresh, tag);

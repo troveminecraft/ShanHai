@@ -4,6 +4,7 @@
 #include <mutex>
 #include <optional>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <thread>
 
@@ -59,12 +60,17 @@ private:
         return false;
     }
 public:
-    void open() {
+    // Publish prepared world state while admission is closed. The callback
+    // only exchanges ready values and must never reenter this gate.
+    template<class Publish> requires std::is_nothrow_invocable_v<Publish&&>
+    void open(Publish&& publish) {
         std::lock_guard lock(mutex);
         if (accepting || running) throw std::logic_error("World tasks still active");
+        std::forward<Publish>(publish)();
         ++epoch;
         accepting = true;
     }
+    void open() { open([]() noexcept {}); }
     Lease enter() {
         std::lock_guard lock(mutex);
         if (!accepting && !enteredHere()) throw std::runtime_error("World session is closing; generation cannot be committed");

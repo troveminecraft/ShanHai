@@ -47,7 +47,7 @@ struct FossilCapture {BlockSource* source;std::map<std::array<int,3>,Block const
 thread_local FossilCapture* fossilCapture=nullptr;
 bool captureFossilWrite(BlockSource* source,BlockPos const&p,Block const&block){
  auto*s=fossilCapture;if(!s||s->source!=source)return false;
- if(p.y<-58||p.y>(field->generationHeight()-65)||!structureBoxInside(p.x,p.z,p.x,p.z))s->rejected=true;
+ if(p.y<-58||p.y>(planningTerrain.field()->generationHeight()-65)||!structureBoxInside(p.x,p.z,p.x,p.z))s->rejected=true;
  else if(block.getTypeName()!="minecraft:air")s->writes[{p.x,p.y,p.z}]=&block;
  return true;
 }
@@ -79,10 +79,10 @@ void rememberNativeSimpleWrite(LevelChunk& c,ChunkBlockPos const& p,Block const&
 class SmallTarget final:public WorldBlockTarget {
 public:
  SmallTarget(BlockSource&b,WorldGenContext const&c):WorldBlockTarget(b,c){}
- short getHeightmap(int x,int z)override{return short(field->surface(x+32768,z+32768).height+1);}
+ short getHeightmap(int x,int z)override{return short(planningTerrain.field()->surface(x+32768,z+32768).height+1);}
 };
 bool callSmallFeature(Dimension& d,BlockSource&blocks,ChunkPos cp,std::string const&kind,BlockPos pos,Random&rng){
- SmallWriteScope scope{{{cp.x*16,-58,cp.z*16},{cp.x*16+15,(field->generationHeight()-65),cp.z*16+15}},&blocks};
+ SmallWriteScope scope{{{cp.x*16,-58,cp.z*16},{cp.x*16+15,(planningTerrain.field()->generationHeight()-65),cp.z*16+15}},&blocks};
  smallWriteScope=&scope;struct Reset{~Reset(){smallWriteScope=nullptr;}}reset;
  auto began=std::chrono::steady_clock::now();++smallAttempts;bool placed=false;
  terrain_runtime::LoadingSpan featureTrace(terrain_runtime::loadingRecorder,kind=="monster_room"?"feature.monster_room":"feature.other",cp.x,cp.z);
@@ -121,7 +121,7 @@ bool callSmallFeature(Dimension& d,BlockSource&blocks,ChunkPos cp,std::string co
  if(scope.rejected||!placed){for(auto const&[p,old]:scope.before)bedrock_compat::setBlockNoUpdate(blocks,{p[0],p[1],p[2]},*old);if(scope.rejected)std::ofstream(folder/"small-feature-rejections.jsonl",std::ios::app)<<J{{"kind",kind},{"pos",{pos.x,pos.y,pos.z}},{"rejectedWrites",scope.rejected},{"firstRejected",scope.rejectedPos},{"rolledBack",scope.before.size()}}.dump()<<'\n';return false;}
  if(scope.before.empty())return false;
  ++smallPlaced;auto ch=blocks.getChunkAt(pos);bedrock_compat::requestSave(*ch);
- BoundingBox written{{32000,(field->generationHeight()-64),32000},{-32000,-64,-32000}};
+ BoundingBox written{{32000,(planningTerrain.field()->generationHeight()-64),32000},{-32000,-64,-32000}};
  for(auto const&[p,old]:scope.before){written.min.x=std::min(written.min.x,p[0]);written.min.y=std::min(written.min.y,p[1]);written.min.z=std::min(written.min.z,p[2]);written.max.x=std::max(written.max.x,p[0]);written.max.y=std::max(written.max.y,p[1]);written.max.z=std::max(written.max.z,p[2]);}
  J row{{"world",activeWorld},{"kind",kind},{"pos",{pos.x,pos.y,pos.z}},{"chunk",{cp.x,cp.z}},{"box",boxJson(written)},{"writes",scope.before.size()},{"ms",ms}};
  auto path=worldFolder()/"karma-native-small-features.jsonl";std::ofstream history(path,std::ios::app);history<<row.dump()<<'\n';history.flush();if(!history)throw std::runtime_error("Cannot persist small-feature history");completedSmallChunks.emplace(cp.x,cp.z);return true;
@@ -131,7 +131,7 @@ bool fitsSmall(BoundingBox const&b,std::vector<BoundingBox> const&occupied){
 }
 bool wellCandidate(ChunkPos cp,uint seed){return worldgen_rules::wellCandidate({cp.x,cp.z},seed);}
 std::optional<BlockPos> wellPosition(ChunkPos cp){
- auto p=worldgen_rules::wellPosition({cp.x,cp.z},[](int x,int z){return field->surface(x+32768,z+32768);});if(!p)return {};return BlockPos{p->x,p->y,p->z};
+ auto p=worldgen_rules::wellPosition({cp.x,cp.z},[](int x,int z){return planningTerrain.field()->surface(x+32768,z+32768);});if(!p)return {};return BlockPos{p->x,p->y,p->z};
 }
 void placeSmallFeatures(Dimension&d,BlockSource&blocks,ChunkPos cp,uint seed,std::vector<BoundingBox>const&occupied){
  // AutoStage already rejects chunks with an on-disk version. A coordinate
@@ -144,7 +144,7 @@ void placeSmallFeatures(Dimension&d,BlockSource&blocks,ChunkPos cp,uint seed,std
  auto name=[&](worldgen_rules::StructurePoint p)->std::string_view{return blocks.getBlock({p.x,p.y,p.z}).getTypeName();};
  auto solid=[&](worldgen_rules::StructurePoint p){return blocks.isSolidBlockingBlock({p.x,p.y,p.z});};
  std::vector<worldgen_rules::StructureBox> reserved;reserved.reserve(occupied.size());for(auto const&b:occupied)reserved.push_back(sharedBox(b));
- worldgen_rules::executeSmallFeatures({cp.x,cp.z},seed,rng,[](int x,int z){return field->surface(x+32768,z+32768);},name,solid,reserved,[&](std::string_view kind,auto p,auto&r){return callSmallFeature(d,blocks,cp,std::string(kind),{p.x,p.y,p.z},r);},field->highMountainUndergroundEnabled(),field->generationHeight()-65);
+ worldgen_rules::executeSmallFeatures({cp.x,cp.z},seed,rng,[](int x,int z){return planningTerrain.field()->surface(x+32768,z+32768);},name,solid,reserved,[&](std::string_view kind,auto p,auto&r){return callSmallFeature(d,blocks,cp,std::string(kind),{p.x,p.y,p.z},r);},planningTerrain.field()->highMountainUndergroundEnabled(),planningTerrain.field()->generationHeight()-65);
 
 }
 void findSmallCandidates(Dimension&d,int x,int z){
@@ -155,9 +155,11 @@ void findSmallCandidates(Dimension&d,int x,int z){
  std::ofstream(folder/"small-feature-candidates.json")<<rows.dump(2);
 }
 void inspectSmallFeature(Dimension&d,BlockPos pos){
- BoundingBox b{{chunk(pos.x)*16,-58,chunk(pos.z)*16},{chunk(pos.x)*16+15,(field->generationHeight()-65),chunk(pos.z)*16+15}};ensureLoaded(d,b);auto&blocks=d.getBlockSourceFromMainChunkSource();J special=J::array(),counts=J::object();
+ auto& terrain=*planningTerrain.field();
+ const int height=terrain.generationHeight();
+ BoundingBox b{{chunk(pos.x)*16,-58,chunk(pos.z)*16},{chunk(pos.x)*16+15,(height-65),chunk(pos.z)*16+15}};ensureLoaded(d,b);auto&blocks=d.getBlockSourceFromMainChunkSource();J special=J::array(),counts=J::object();
  uint64_t hash=1469598103934665603ull;
- for(int z=b.min.z;z<=b.max.z;++z)for(int x=b.min.x;x<=b.max.x;++x)for(int y=-58;y<(field->generationHeight()-64);++y){BlockPos p{x,y,z};auto const&v=blocks.getBlock(p);auto n=v.getTypeName();counts[n]=counts.value(n,0)+1;uint64_t h=v.mSerializationIdHash;for(int shift=0;shift<64;shift+=8)hash=(hash^((h>>shift)&255))*1099511628211ull;
+ for(int z=b.min.z;z<=b.max.z;++z)for(int x=b.min.x;x<=b.max.x;++x)for(int y=-58;y<(height-64);++y){BlockPos p{x,y,z};auto const&v=blocks.getBlock(p);auto n=v.getTypeName();counts[n]=counts.value(n,0)+1;uint64_t h=v.mSerializationIdHash;for(int shift=0;shift<64;shift+=8)hash=(hash^((h>>shift)&255))*1099511628211ull;
   if(n=="minecraft:chest"||n=="minecraft:mob_spawner"||n=="minecraft:suspicious_sand"||n=="minecraft:bone_block"){
    J row{{"pos",{x,y,z}},{"block",n}};auto actor=blocks.getBlockEntity(p);row["blockActor"]=actor!=nullptr;
    if(actor&&n=="minecraft:chest"){auto*c=static_cast<ChestBlockActor const*>(actor);row["lootTable"]=*c->mLootTable;row["lootSeed"]=c->mLootTableSeed;}
@@ -168,8 +170,8 @@ void inspectSmallFeature(Dimension&d,BlockPos pos){
  std::optional<BlockPos> safe;int64_t score=INT64_MAX;
  int referenceY=pos.y;bool fossil=std::any_of(special.begin(),special.end(),[](auto const&r){return r["block"]=="minecraft:bone_block";})&&counts.value("minecraft:mob_spawner",0)==0&&counts.value("minecraft:sandstone",0)<15;
  std::ifstream ledger(worldFolder()/"karma-native-small-features.jsonl");std::string line;while(std::getline(ledger,line)){auto r=J::parse(line,nullptr,false);if(!r.is_discarded()&&r.value("pos",J::array())==J::array({pos.x,pos.y,pos.z})){fossil=r.value("kind",std::string{}).find("fossil")!=std::string::npos;break;}}
- if(fossil)referenceY=field->surface(pos.x+32776,pos.z+32776).height+1;
- for(int z=b.min.z;z<=b.max.z;++z)for(int x=b.min.x;x<=b.max.x;++x)for(int y=std::max(-57,referenceY-3);y<=std::min((field->generationHeight()-74),referenceY+8);++y){BlockPos p{x,y,z};if(!blocks.isSolidBlockingBlock({x,y-1,z})||blocks.getBlock(p).getTypeName()!="minecraft:air"||blocks.getBlock({x,y+1,z}).getTypeName()!="minecraft:air")continue;int64_t dx=x-(b.min.x+8),dz=z-(b.min.z+8),dy=y-referenceY,value=dx*dx+dz*dz+dy*dy*16;if(value<score){score=value;safe=p;}}
+ if(fossil)referenceY=terrain.surface(pos.x+32776,pos.z+32776).height+1;
+ for(int z=b.min.z;z<=b.max.z;++z)for(int x=b.min.x;x<=b.max.x;++x)for(int y=std::max(-57,referenceY-3);y<=std::min((height-74),referenceY+8);++y){BlockPos p{x,y,z};if(!blocks.isSolidBlockingBlock({x,y-1,z})||blocks.getBlock(p).getTypeName()!="minecraft:air"||blocks.getBlock({x,y+1,z}).getTypeName()!="minecraft:air")continue;int64_t dx=x-(b.min.x+8),dz=z-(b.min.z+8),dy=y-referenceY,value=dx*dx+dz*dz+dy*dy*16;if(value<score){score=value;safe=p;}}
  J destination=J::object();if(safe)destination={{"x",safe->x},{"y",safe->y},{"z",safe->z},{"kind",safe->y<32?"dry":"surface"},{"verifiedAir",true}};
  std::ofstream(folder/"small-feature-inspection.json")<<J{{"world",activeWorld},{"chunk",{chunk(pos.x),chunk(pos.z)}},{"counts",counts},{"special",special},{"hash",std::to_string(hash)},{"destination",destination},{"attempts",smallAttempts.load()},{"placed",smallPlaced.load()},{"nanos",smallNanos.load()},{"probeCalls",smallProbeCalls.load()},{"probeNanos",smallProbeNanos.load()},{"rejectedWrites",smallRejectedWrites.load()}}.dump(2);
 }

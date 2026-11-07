@@ -7,7 +7,6 @@ struct NativeTemplateBatch {
 };
 
 void warmNativeTemplates(Level& level, TemplateGroup group) {
-    namespace sources = terrain_runtime::structure_templates;
     auto eligible = [&] {
         if ((group == TemplateGroup::Mansion && !mansionHabitatAvailable) ||
             (group == TemplateGroup::Fossil && !smallFeaturesEnabled))
@@ -16,35 +15,13 @@ void warmNativeTemplates(Level& level, TemplateGroup group) {
     };
     auto load = [&] {
         NativeTemplateBatch batch;
-        auto loadName = [&](auto&& manager, std::string const& name, char const* missing) {
-            auto size = manager->getOrCreateLegacy(name).rawSize();
-            if (size.x <= 0 || size.y <= 0 || size.z <= 0)
-                throw std::runtime_error(std::string(missing) + name);
-            batch.names.push_back(name);
+        auto bindLookup = [&level] {
+            return [manager = level.getStructureManager()](std::string const& name) mutable {
+                return manager->getOrCreateLegacy(name).rawSize();
+            };
         };
-        switch (group) {
-        case TemplateGroup::Village: {
-            auto vanilla = vanillaFolder();
-            auto manager = level.getStructureManager();
-            sources::visitVillageTemplates(vanilla, [&](auto const& name) {
-                loadName(manager, name, "Village template missing: ");
-            });
-            break;
-        }
-        case TemplateGroup::Mansion: {
-            auto archive = sources::mansionArchive(vanillaFolder());
-            auto manager = level.getStructureManager();
-            archive.visit("mansion", [&](auto const& name) {
-                loadName(manager, name, "Mansion native template missing: ");
-            });
-            break;
-        }
-        case TemplateGroup::Fossil:
-            sources::visitFossilTemplates([&](auto const& name) {
-                loadName(level.getStructureManager(), name, "Missing native fossil template: ");
-            });
-            break;
-        }
+        terrain_runtime::structure_templates::loadGroup(group, vanillaFolder, bindLookup,
+            [&](std::string const& name) { batch.names.push_back(name); });
         return batch;
     };
     auto report = [&](NativeTemplateBatch const& batch) {

@@ -8,7 +8,7 @@ struct AtlasCatalog {
  void save(){J meta=entity_store::read((terrainFolder()/"terrain.json"));J out{{"world",activeWorld},{"profileSha256",meta.at("sha256")},{"bounds",{-20000,-20000,19999,19999}},{"complete",!active&&error.empty()},{"visited",visited},{"total",total},{"maxBatchMs",maxBatchMs},{"error",error},{"status","terrain-qualified blueprint candidates, not generated blocks"},{"rows",rows}};
   auto temp=folder/"atlas-catalog.tmp";{std::ofstream f(temp);f<<out.dump();if(!f)throw std::runtime_error("Atlas export write failed");}if(!MoveFileExW(temp.c_str(),(folder/"atlas-catalog.json").c_str(),MOVEFILE_REPLACE_EXISTING))throw std::runtime_error("Atlas export replace failed");
  }
- void start(Dimension&d){if(active)throw std::runtime_error("Atlas export already running");type=0;index=visited=total=0;rows=J::array();error.clear();maxBatchMs=0;terrain=std::make_unique<terrain_kernel::Field>(input, kernelContext);delegate=std::make_unique<TerrainVillageFeature>(structureSeed(d),d.getBiomeRegistry());for(int t=0;t<14;++t){if(t==7&&!mansionHabitatAvailable)continue;int s=t==12?villageSpacing():t==13?32:extraSpec(t)->spacing;int n=spacingCell(terrain_bounds::HalfChunks-1,s)-spacingCell(-terrain_bounds::HalfChunks,s)+1;total+=n*n;}active=true;save();}
+ void start(Dimension&d){if(active)throw std::runtime_error("Atlas export already running");type=0;index=visited=total=0;rows=J::array();error.clear();maxBatchMs=0;terrain=std::make_unique<terrain_kernel::Field>(planningTerrain.recipe(), planningTerrain.context());delegate=std::make_unique<TerrainVillageFeature>(structureSeed(d),d.getBiomeRegistry());for(int t=0;t<14;++t){if(t==7&&!mansionHabitatAvailable)continue;int s=t==12?villageSpacing():t==13?32:extraSpec(t)->spacing;int n=spacingCell(terrain_bounds::HalfChunks-1,s)-spacingCell(-terrain_bounds::HalfChunks,s)+1;total+=n*n;}active=true;save();}
 } atlasCatalog;
 void tickAtlasCatalog(Level&level){
  if(!atlasCatalog.active||interactionAuditActive)return;
@@ -23,13 +23,15 @@ void tickAtlasCatalog(Level&level){
   // the current frozen seed. Destruction restores every live cache on errors.
   struct Context {
    PlanningHeights::SeparateField heightBoundary;
+   SavedNativeAuditBindings previousNative;
    StructureSession::Plans::ScopedExchange plans{structureSession.planning};
    decltype(structureSession.nativeRegistry)::DelegateMap delegates;
    decltype(cityLinks) links;decltype(cityNeighbourCache) neighbours;
    decltype(vegetationPairs) vegetation;std::vector<std::unique_ptr<StructureStart>> owned;
-   void swap(){field.swap(atlasCatalog.terrain);plans.exchange();extraDelegates.swap(delegates);cityLinks.swap(links);cityNeighbourCache.swap(neighbours);vegetationPairs.swap(vegetation);}
-   Context(){swap();auditPlanningStarts=&owned;auditVillageDelegate=atlasCatalog.delegate.get();}
-   ~Context(){swap();auditPlanningStarts=nullptr;auditVillageDelegate=nullptr;}
+   terrain_runtime::StructurePlanningTerrain::ScopedUse terrain{planningTerrain, *atlasCatalog.terrain};
+   void swapCaches(){plans.exchange();extraDelegates.swap(delegates);cityLinks.swap(links);cityNeighbourCache.swap(neighbours);vegetationPairs.swap(vegetation);}
+   Context(){swapCaches();auditPlanningStarts=&owned;auditVillageDelegate=atlasCatalog.delegate.get();}
+   ~Context(){terrain.restore();swapCaches();previousNative.restore();}
   } context;
   uint seed=structureSeed(*dim);for(int budget=0;budget<64&&atlasCatalog.type<14;++budget){
    int t=atlasCatalog.type;if(t==7&&!mansionHabitatAvailable){++atlasCatalog.type;atlasCatalog.index=0;continue;}
@@ -38,7 +40,7 @@ void tickAtlasCatalog(Level&level){
    int i=atlasCatalog.index++,x=lo+i%side,z=lo+i/side;++atlasCatalog.visited;
    ChunkPos cp=t==12?villageCandidate(x,z,seed):t==13?nativeCandidateForCell(x,z,seed):extraCandidate(*extraSpec(t),x,z,seed);
    if(terrain_bounds::containsChunk(cp.x,cp.z))if(auto*p=auditPlan(*dim,t,cp,seed)){
-    auto s=field->surface(cp.x*16+32768,cp.z*16+32768);atlasCatalog.rows.push_back({{"family",p->getStructureName()},{"anchor",{cp.x*16,cp.z*16}},{"box",boxJson(*p->boundingBox)},{"biome",s.biome},{"pieces",p->pieces->size()},{"status","planned"}});
+    auto s=planningTerrain.field()->surface(cp.x*16+32768,cp.z*16+32768);atlasCatalog.rows.push_back({{"family",p->getStructureName()},{"anchor",{cp.x*16,cp.z*16}},{"box",boxJson(*p->boundingBox)},{"biome",s.biome},{"pieces",p->pieces->size()},{"status","planned"}});
    }
    if(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count()>=20.)break;
   }

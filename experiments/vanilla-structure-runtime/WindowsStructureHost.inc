@@ -64,12 +64,10 @@ void clientRelease(Level& level) {
     recentSmallOrder.clear();
     structureSession.templates.clearAfterDrain(TemplateGroup::Mansion);
     structureSession.templates.clearAfterDrain(TemplateGroup::Village);
-    field.reset();
-    kernelContext.reset();
+    planningTerrain.releaseFieldAfterDrain();
     atlasCatalog.terrain.reset();
     atlasCatalog.delegate.reset();
-    input=J::object();
-    worldBiomeNames.clear();
+    planningTerrain.clearMetadataAfterDrain();
 }
 void clientWarmTemplates(Level& level) {
     warmNativeTemplates(level, TemplateGroup::Village);
@@ -117,7 +115,7 @@ void clientHooks(terrain_runtime::HookTransaction& hooks) {
 }
 void clientUnhook() { Mod::getInstance().disable(); }
 J clientStatus() {
-    J status{{"performance",structurePerformance()},{"regionalPlans",kernelContext?kernelContext->statistics():J{}},{"structureCalls",stageCalls.load()},{"structureErrors",stageErrors.load()},
+    J status{{"performance",structurePerformance()},{"regionalPlans",planningTerrain.context()?planningTerrain.context()->statistics():J{}},{"structureCalls",stageCalls.load()},{"structureErrors",stageErrors.load()},
              {"entityLedgerReady",entityLedgerReady.load()},{"structurePaused",structureStageFailed.load()},
              {"villageTemplatesReady",structureSession.templates.ready(TemplateGroup::Village)},
              {"fossilTemplatesReady",structureSession.templates.ready(TemplateGroup::Fossil)},

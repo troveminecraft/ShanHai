@@ -54,7 +54,7 @@ void tickStructureEntities(Level &level) {
         for (auto [x, z] : chunks) {
             auto c = d->getChunkSource().getExistingChunk({x, z});
             if (c && bedrock_compat::loadState(*c).load() == ChunkState::Loaded)
-                queueStructureEntities(plan.start, {{x * 16, -64, z * 16}, {x * 16 + 15, (field->generationHeight()-65), z * 16 + 15}},
+                queueStructureEntities(plan.start, {{x * 16, -64, z * 16}, {x * 16 + 15, (planningTerrain.field()->generationHeight()-65), z * 16 + 15}},
                                        "village", {it->first.first, it->first.second},
                                        bedrock_compat::seed(level.getLevelData()).to32BitRandomSeed());
         }
@@ -154,7 +154,7 @@ void tickStructureEntities(Level &level) {
                         auto supported = worldgen_rules::supportedStructureEntityPosition(
                             {p.x, p.y, p.z}, [&](worldgen_rules::StructurePoint q) {
                                 return blocks.getBlock({q.x, q.y, q.z}).getTypeName();
-                            }, field->generationHeight()-65);
+                            }, planningTerrain.field()->generationHeight()-65);
                         if (!supported)
                             throw std::runtime_error("Village native actor marker has no supported headroom");
                         spawnMarker(*supported, spawn.definition);
@@ -213,7 +213,7 @@ void persistEntityLedger() {
 }
 void initializeEntityLedger() {
     entityLedgerReady = false;
-    auto ledgerSeed = worldgen_rules::structureLedgerSeed(input);
+    auto ledgerSeed = worldgen_rules::structureLedgerSeed(planningTerrain.recipe());
     auto f = entityLedgerPath();
     auto legacy = folder / "igloo-entities.json";
     if (!std::filesystem::exists(f) && std::filesystem::exists(legacy)) {
@@ -266,7 +266,7 @@ void tickIglooEntities(Level &level) {
     if (!d)
         return;
     if (worldgen_rules::sharedStructurePlan(
-            input.at("config").value("sharedRules", J::object()).value("revision", std::string{}))) {
+            planningTerrain.recipe().at("config").value("sharedRules", J::object()).value("revision", std::string{}))) {
         auto& cursor = structureSession.population.iglooCursor;
         for (int check = 0;
              check < worldgen_rules::VillageReloadChecksPerTick && !iglooPopulationPlans.empty(); ++check) {
@@ -282,7 +282,7 @@ void tickIglooEntities(Level &level) {
                 [&](worldgen_rules::ChunkPosition cp) {
                     auto c = d->getChunkSource().getExistingChunk({cp.x, cp.z});
                     return c && bedrock_compat::loadState(*c).load() == ChunkState::Loaded;
-                }, field->generationHeight()-65);
+                }, planningTerrain.field()->generationHeight()-65);
         }
         return;
     }

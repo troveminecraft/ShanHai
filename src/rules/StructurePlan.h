@@ -94,6 +94,17 @@ bool villageSiteFits(ChunkPosition anchor, int style, Sample&& sample) {
     }
     return true;
 }
+// Template selection needs the precise center biome. Reject an unsuitable
+// center before surveying the surrounding terrain. The later layout survey
+// below begins by checking the first corner of its nine-point grid.
+template<class Sample>
+std::optional<int> villageTemplateBiome(ChunkPosition anchor, Sample&& sample) {
+    auto center = sample(anchor.x * 16, anchor.z * 16);
+    int style = villageStyle(center.biome);
+    if (!villageSurfaceAllowed(center, style) || !villageSiteFits(anchor, style, sample))
+        return std::nullopt;
+    return center.biome;
+}
 template<class Sample> int villageSiteStyle(ChunkPosition anchor, Sample sample) {
     auto center = sample(anchor.x * 16, anchor.z * 16);
     int style = villageStyle(center.biome);

@@ -1,5 +1,4 @@
-#include "runtime/StructureTemplateSources.h"
-#include "runtime/StructureTemplateWarmup.h"
+#include "runtime/StructureTemplateLoad.h"
 #include <barrier>
 #include <chrono>
 #include <iostream>
@@ -142,6 +141,74 @@ void failedLoadAndWorldReload(fs::path const& vanilla) {
           "same-name reload did not warm the newly bound manager");
 }
 
+void bindingAndValidation(fs::path const& vanilla) {
+    auto structures = vanilla / "__brarchive/structures";
+    auto houses = structures / "village/plains/houses.brarchive";
+    auto mansion = structures / "mansion.brarchive";
+    write(houses, indexBytes({"one.nbt", "two.nbt"}));
+    write(mansion, indexBytes({"a.nbt", "b.nbt"}));
+    struct Size { int x, y, z; };
+    Size bad{0, 1, 1};
+    std::string failOn;
+    std::vector<std::string> events;
+    std::vector<std::string> loaded;
+    auto load = [&](TemplateGroup group) {
+        events.clear();
+        loaded.clear();
+        sources::loadGroup(group, [&] {
+            events.emplace_back("folder");
+            return vanilla;
+        }, [&] {
+            events.emplace_back("bind");
+            return [&](std::string const& name) {
+                events.push_back(name);
+                return name == failOn ? bad : Size{1, 1, 1};
+            };
+        }, [&](std::string const& name) { loaded.push_back(name); });
+    };
+
+    load(TemplateGroup::Village);
+    std::string first = "village/plains/houses/one", second = "village/plains/houses/two";
+    check(events == std::vector<std::string>{"folder", "bind", first, second}
+          && loaded == std::vector<std::string>{first, second}, "village group binding or publication order");
+    failOn = second;
+    expectError(("Village template missing: " + second).c_str(), [&] { load(TemplateGroup::Village); });
+    check(loaded == std::vector<std::string>{first}, "bad village size published a failed template");
+
+    bad = {1, -1, 1};
+    failOn = "mansion/b";
+    expectError("Mansion native template missing: mansion/b", [&] { load(TemplateGroup::Mansion); });
+    check(events == std::vector<std::string>{"folder", "bind", "mansion/a", "mansion/b"}
+          && loaded == std::vector<std::string>{"mansion/a"}, "mansion binding or partial visit");
+
+    bad = {1, 1, 0};
+    failOn = "fossils/fossil_skull_02";
+    expectError("Missing native fossil template: fossils/fossil_skull_02", [&] { load(TemplateGroup::Fossil); });
+    check(events == std::vector<std::string>{"bind", "fossils/fossil_skull_01", "bind", failOn}
+          && loaded == std::vector<std::string>{"fossils/fossil_skull_01"}, "fossil binding or first bad size");
+
+    write(houses, "short");
+    expectError("Village archive unavailable", [&] { load(TemplateGroup::Village); });
+    check(events == std::vector<std::string>{"folder", "bind"}, "village manager acquisition moved");
+    write(mansion, "short");
+    expectError("Mansion archive index unavailable", [&] { load(TemplateGroup::Mansion); });
+    check(events == std::vector<std::string>{"folder"}, "mansion acquired a manager before its archive");
+}
+
+void extraPlanningPrerequisites() {
+    StructureTemplateWarmup templates;
+    for (int type = 0; type < 12; ++type)
+        check(templates.extraPlanReady(type, true) == (type != 7), "extra candidate cold readiness");
+    std::mutex stage;
+    templates.warm(TemplateGroup::Village, stage, [] { return true; }, [] { return 0; }, [](int) {});
+    check(!templates.extraPlanReady(7, true), "another group's templates unlocked a mansion plan");
+    templates.warm(TemplateGroup::Mansion, stage, [] { return true; }, [] { return 0; }, [](int) {});
+    check(templates.extraPlanReady(7, true) && !templates.extraPlanReady(7, false),
+          "mansion plan and reservation require both habitat and warm templates");
+    templates.clearAfterDrain(TemplateGroup::Mansion);
+    check(!templates.extraPlanReady(7, true), "mansion gate retained a released world's readiness");
+}
+
 void simultaneousChecks() {
     StructureTemplateWarmup state;
     struct Stage {
@@ -174,7 +241,9 @@ int main(int argc, char** argv) {
         auto vanilla = output / ("vanilla-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         check(fs::create_directory(vanilla), "could not create isolated archive fixture");
         sourcePolicies(vanilla);
+        bindingAndValidation(vanilla);
         failedLoadAndWorldReload(vanilla);
+        extraPlanningPrerequisites();
         simultaneousChecks();
         std::cout << "template archive policy, native load order, retry, diagnostics and world reload passed\n";
         return 0;

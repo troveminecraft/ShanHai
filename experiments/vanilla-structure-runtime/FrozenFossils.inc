@@ -24,7 +24,7 @@ void durableFossilAppend(J const&payload){
  ++fossilFlushCalls;fossilFlushNanos+=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-started).count();
 }
 void initializeFossilJournal(){
- frozenFossils.clear();fossilJournalRows.clear();rejectedFossils.clear();rejectedFossilOrder.clear();recentFossilFragments.clear();recentFossilFragmentOrder.clear();fossilProfile=std::to_string(fossilHash(input.dump()));
+ frozenFossils.clear();fossilJournalRows.clear();rejectedFossils.clear();rejectedFossilOrder.clear();recentFossilFragments.clear();recentFossilFragmentOrder.clear();fossilProfile=std::to_string(fossilHash(planningTerrain.recipe().dump()));
  auto path=fossilJournalPath();std::ifstream f(path,std::ios::binary);std::string data((std::istreambuf_iterator<char>(f)),{});
  auto decoded=fossil_journal::decode(data,worldIdentity(),fossilProfile);size_t end=decoded.validBytes;fossilJournalRows=std::move(decoded.plans);
  // Only an incomplete final line can be discarded; complete corrupt lines
@@ -38,18 +38,18 @@ void initializeFossilJournal(){
 // choose its height or decide empty corners. These bounded queries consult
 // the existing seeded terrain; they never generate neighbouring chunks.
 #ifdef SHANHAI_MC_26_51
-LL_TYPE_INSTANCE_HOOK(FossilHeightXZ,ll::memory::HookPriority::Normal,BlockSource,(short(BlockSource::*)(int,int,bool,bool)const)&BlockSource::$getAboveTopSolidBlock,short,int x,int z,bool water,bool leaves){if(fossilCapture&&fossilCapture->source==this){int h=field->surface(x+32768,z+32768).height;return short((capturedVillageGround?villageGround(*capturedVillageGround,x,z,h):h)+1);}return origin(x,z,water,leaves);}
-LL_TYPE_INSTANCE_HOOK(FossilHeightPos,ll::memory::HookPriority::Normal,BlockSource,(short(BlockSource::*)(BlockPos const&,bool,bool,bool)const)&BlockSource::$getAboveTopSolidBlock,short,BlockPos const&p,bool water,bool leaves,bool past){if(fossilCapture&&fossilCapture->source==this){int h=field->surface(p.x+32768,p.z+32768).height;return short((capturedVillageGround?villageGround(*capturedVillageGround,p.x,p.z,h):h)+1);}return origin(p,water,leaves,past);}
+LL_TYPE_INSTANCE_HOOK(FossilHeightXZ,ll::memory::HookPriority::Normal,BlockSource,(short(BlockSource::*)(int,int,bool,bool)const)&BlockSource::$getAboveTopSolidBlock,short,int x,int z,bool water,bool leaves){if(fossilCapture&&fossilCapture->source==this){int h=planningTerrain.field()->surface(x+32768,z+32768).height;return short((capturedVillageGround?villageGround(*capturedVillageGround,x,z,h):h)+1);}return origin(x,z,water,leaves);}
+LL_TYPE_INSTANCE_HOOK(FossilHeightPos,ll::memory::HookPriority::Normal,BlockSource,(short(BlockSource::*)(BlockPos const&,bool,bool,bool)const)&BlockSource::$getAboveTopSolidBlock,short,BlockPos const&p,bool water,bool leaves,bool past){if(fossilCapture&&fossilCapture->source==this){int h=planningTerrain.field()->surface(p.x+32768,p.z+32768).height;return short((capturedVillageGround?villageGround(*capturedVillageGround,p.x,p.z,h):h)+1);}return origin(p,water,leaves,past);}
 // Eight corner material queries are inlined into FossilFeature::place and
 // still use the virtual getBlock boundary. Captured planning uses immutable
 // terrain for these reads as well as template support/replacement queries.
-LL_TYPE_INSTANCE_HOOK(FossilCorners,ll::memory::HookPriority::Normal,BlockSource,(Block const&(BlockSource::*)(BlockPos const&)const)&BlockSource::$getBlock,Block const&,BlockPos const&p){if(fossilCapture&&fossilCapture->source==this)return seededNeighbourBlock(p);return origin(p);}
+LL_TYPE_INSTANCE_HOOK(FossilCorners,ll::memory::HookPriority::Normal,BlockSource,(Block const&(BlockSource::*)(BlockPos const&)const)&BlockSource::$getBlock,Block const&,BlockPos const&p){if(fossilCapture&&fossilCapture->source==this)return seededNeighbourBlock(p,currentStructurePalette());return origin(p);}
 #else
-LL_TYPE_INSTANCE_HOOK(FossilHeightXZ,ll::memory::HookPriority::Normal,BlockSource,(short(BlockSource::*)(int,int))&BlockSource::getHeightmap,short,int x,int z){if(fossilCapture&&fossilCapture->source==this){int h=field->surface(x+32768,z+32768).height;return short((capturedVillageGround?villageGround(*capturedVillageGround,x,z,h):h)+1);}return origin(x,z);}
-LL_TYPE_INSTANCE_HOOK(FossilHeightPos,ll::memory::HookPriority::Normal,BlockSource,(short(BlockSource::*)(BlockPos const&)const)&BlockSource::getHeightmap,short,BlockPos const&p){if(fossilCapture&&fossilCapture->source==this){int h=field->surface(p.x+32768,p.z+32768).height;return short((capturedVillageGround?villageGround(*capturedVillageGround,p.x,p.z,h):h)+1);}return origin(p);}
+LL_TYPE_INSTANCE_HOOK(FossilHeightXZ,ll::memory::HookPriority::Normal,BlockSource,(short(BlockSource::*)(int,int))&BlockSource::getHeightmap,short,int x,int z){if(fossilCapture&&fossilCapture->source==this){int h=planningTerrain.field()->surface(x+32768,z+32768).height;return short((capturedVillageGround?villageGround(*capturedVillageGround,x,z,h):h)+1);}return origin(x,z);}
+LL_TYPE_INSTANCE_HOOK(FossilHeightPos,ll::memory::HookPriority::Normal,BlockSource,(short(BlockSource::*)(BlockPos const&)const)&BlockSource::getHeightmap,short,BlockPos const&p){if(fossilCapture&&fossilCapture->source==this){int h=planningTerrain.field()->surface(p.x+32768,p.z+32768).height;return short((capturedVillageGround?villageGround(*capturedVillageGround,p.x,p.z,h):h)+1);}return origin(p);}
 LL_STATIC_HOOK(FossilCorners,ll::memory::HookPriority::Normal,&FossilFeature::_countEmptyCorners,uint64,BlockSource const&source,BoundingBox const&b){
  if(!fossilCapture||fossilCapture->source!=&source)return origin(source,b);
- uint64 n=0;for(int x:{b.min.x,b.max.x})for(int z:{b.min.z,b.max.z})for(int y:{b.min.y,b.max.y}){auto s=field->surface(x+32768,z+32768);auto m=field->material(s,x+32768,y,z+32768);n+=m==0||m==8||m==43;}return n;
+ uint64 n=0;for(int x:{b.min.x,b.max.x})for(int z:{b.min.z,b.max.z})for(int y:{b.min.y,b.max.y}){auto s=planningTerrain.field()->surface(x+32768,z+32768);auto m=planningTerrain.field()->material(s,x+32768,y,z+32768);n+=m==0||m==8||m==43;}return n;
 }
 #endif
 bool fossilPotential(ChunkPos cp,uint seed){return smallFeaturesEnabled&&worldgen_rules::fossilNeighbourPotential({cp.x,cp.z},seed);}
@@ -62,7 +62,7 @@ FrozenFossil* frozenFossil(Dimension&d,BlockSource&blocks,ChunkPos anchor,uint s
   for(auto const&w:r.at("blocks")){auto b=Block::tryGetFromRegistry(w[3].get<std::string>(),w[4].get<ushort>());if(!b||uint64_t(b->mSerializationIdHash)!=w[5].get<uint64_t>())throw std::runtime_error("Fossil saved block state mismatch");plan.writes.emplace(std::array<int,3>{w[0],w[1],w[2]},&*b);}
   return &frozenFossils.emplace(key,std::move(plan)).first->second;
  }
- auto s=field->surface(anchor.x*16+32776,anchor.z*16+32776);if(!worldgen_rules::fossilHabitat(s)){rejectFossil(key);return nullptr;}
+ auto s=planningTerrain.field()->surface(anchor.x*16+32776,anchor.z*16+32776);if(!worldgen_rules::fossilHabitat(s)){rejectFossil(key);return nullptr;}
  // Do not start a newly-added skeleton in previously saved terrain.
  if(storedChunk(d,anchor)){rejectFossil(key);return nullptr;}
  Random rng(seed,true);bedrock_compat::seedStructure(rng,anchor.x,anchor.z,worldgen_rules::fossilPlacementSalt(kind!="fossil"),seed);
@@ -80,7 +80,7 @@ FrozenFossil* frozenFossil(Dimension&d,BlockSource&blocks,ChunkPos anchor,uint s
  Context storage{target,plan.origin,rng,params,std::move(proxy)};bool ok=smallDefinition(bedrock_compat::level(d),"minecraft:"+kind+"_feature").place(reinterpret_cast<IFeature::PlacementContext const&>(storage)).has_value();fossilCapture=nullptr;
  fossilPlanNanos+=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-t).count();
  if(!ok||capture.rejected||capture.writes.empty()){rejectFossil(key);return nullptr;}
- plan.bounds=nativeBox(worldgen_rules::fossilOutputBounds({anchor.x,anchor.z},capture.writes,[](auto p){return worldgen_rules::StructurePoint{p[0],p[1],p[2]};},[](auto b){return b->getTypeName();},field->generationHeight()-65));
+ plan.bounds=nativeBox(worldgen_rules::fossilOutputBounds({anchor.x,anchor.z},capture.writes,[](auto p){return worldgen_rules::StructurePoint{p[0],p[1],p[2]};},[](auto b){return b->getTypeName();},planningTerrain.field()->generationHeight()-65));
  if(!fitsSmall(plan.bounds,occupied)){rejectFossil(key);return nullptr;}
  for(int z=chunk(plan.bounds.min.z);z<=chunk(plan.bounds.max.z);++z)for(int x=chunk(plan.bounds.min.x);x<=chunk(plan.bounds.max.x);++x)if(storedChunk(d,{x,z})){rejectFossil(key);return nullptr;}
  plan.writes=std::move(capture.writes);J writes=J::array();for(auto const&[p,b]:plan.writes)writes.push_back({p[0],p[1],p[2],b->getTypeName(),b->getData(),uint64_t(b->mSerializationIdHash)});
@@ -109,12 +109,12 @@ void inspectFrozenFossil(Dimension&d,int x,int z,bool deep){
  for(auto const&w:r["blocks"]){BlockPos p{w[0].get<int>(),w[1].get<int>(),w[2].get<int>()};auto const&v=blocks.getBlock(p);counts[v.getTypeName()]=counts.value(v.getTypeName(),0)+1;if(uint64_t(v.mSerializationIdHash)!=w[5].get<uint64_t>())mismatches.push_back({{"pos",{p.x,p.y,p.z}},{"actual",v.getTypeName()},{"expected",w[3]}});}
  for(int zz=chunk(b.min.z);zz<=chunk(b.max.z);++zz)for(int xx=chunk(b.min.x);xx<=chunk(b.max.x);++xx)chunks.push_back({xx,zz});
  std::optional<BlockPos> safe;int64_t score=INT64_MAX;int cx=chunk(x)*16+8,cz=chunk(z)*16+8;
- for(int zz=cz-7;zz<=cz+7;++zz)for(int xx=cx-7;xx<=cx+7;++xx){int h=field->surface(xx+32768,zz+32768).height+1;for(int yy=std::max(-57,h-2);yy<=std::min((field->generationHeight()-74),h+8);++yy){BlockPos p{xx,yy,zz};if(!blocks.isSolidBlockingBlock({xx,yy-1,zz})||blocks.getBlock(p).getTypeName()!="minecraft:air"||blocks.getBlock({xx,yy+1,zz}).getTypeName()!="minecraft:air")continue;int64_t dx=xx-cx,dz=zz-cz,dy=yy-h,value=dx*dx+dz*dz+dy*dy*16;if(value<score){score=value;safe=p;}}}
+ for(int zz=cz-7;zz<=cz+7;++zz)for(int xx=cx-7;xx<=cx+7;++xx){int h=planningTerrain.field()->surface(xx+32768,zz+32768).height+1;for(int yy=std::max(-57,h-2);yy<=std::min((planningTerrain.field()->generationHeight()-74),h+8);++yy){BlockPos p{xx,yy,zz};if(!blocks.isSolidBlockingBlock({xx,yy-1,zz})||blocks.getBlock(p).getTypeName()!="minecraft:air"||blocks.getBlock({xx,yy+1,zz}).getTypeName()!="minecraft:air")continue;int64_t dx=xx-cx,dz=zz-cz,dy=yy-h,value=dx*dx+dz*dz+dy*dy*16;if(value<score){score=value;safe=p;}}}
  J destination=J::object();if(safe)destination={{"x",safe->x},{"y",safe->y},{"z",safe->z},{"kind","surface"},{"verifiedAir",true}};
  std::ofstream(folder/"fossil-inspection.json")<<J{{"world",activeWorld},{"plan",r},{"counts",counts},{"chunks",chunks},{"mismatches",mismatches},{"complete",mismatches.empty()},{"destination",destination}}.dump(2);
 }
 void findFrozenFossils(Dimension&d,int x,int z,int radius){
  if(radius<1||radius>64)throw std::runtime_error("Fossil search radius must be 1..64 chunks");uint seed=bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();J rows=J::array();
- for(int zz=chunk(z)-radius;zz<=chunk(z)+radius;++zz)for(int xx=chunk(x)-radius;xx<=chunk(x)+radius;++xx){ChunkPos cp{xx,zz};if(xx<-terrain_bounds::HalfChunks+1||xx>=terrain_bounds::HalfChunks-1||zz<-terrain_bounds::HalfChunks+1||zz>=terrain_bounds::HalfChunks-1||smallSelector(cp,seed)%64||storedChunk(d,cp))continue;auto s=field->surface(xx*16+32776,zz*16+32776);if((s.biome==11||s.biome==10)&&s.volcanic<.01&&s.iceHabitat<.01&&s.ocean<.5)rows.push_back({{"anchor",{xx*16,zz*16}},{"height",s.height},{"biome",s.biome}});}
+ for(int zz=chunk(z)-radius;zz<=chunk(z)+radius;++zz)for(int xx=chunk(x)-radius;xx<=chunk(x)+radius;++xx){ChunkPos cp{xx,zz};if(xx<-terrain_bounds::HalfChunks+1||xx>=terrain_bounds::HalfChunks-1||zz<-terrain_bounds::HalfChunks+1||zz>=terrain_bounds::HalfChunks-1||smallSelector(cp,seed)%64||storedChunk(d,cp))continue;auto s=planningTerrain.field()->surface(xx*16+32776,zz*16+32776);if((s.biome==11||s.biome==10)&&s.volcanic<.01&&s.iceHabitat<.01&&s.ocean<.5)rows.push_back({{"anchor",{xx*16,zz*16}},{"height",s.height},{"biome",s.biome}});}
  std::ofstream(folder/"fossil-candidates.json")<<rows.dump(2);
 }

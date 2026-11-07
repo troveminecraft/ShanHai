@@ -26,7 +26,7 @@ LL_TYPE_INSTANCE_HOOK(ModernGround,ll::memory::HookPriority::Normal,br::worldgen
 std::unique_ptr<StructureStart> createModern(Dimension& d,int type,ChunkPos cp){
  auto& pools=bedrock_compat::level(d).getJigsawStructureRegistry();auto name=type==10?"minecraft:trail_ruins":"minecraft:trial_chambers";
  auto def=pools.mStructureRegistry->get(name);if(!def)def=pools.mStructureRegistry->get(type==10?"trail_ruins":"trial_chambers");if(!def)throw std::runtime_error("Modern native structure definition missing");
- auto s=field->surface(cp.x*16+32768,cp.z*16+32768);auto biome=d.getBiomeRegistry().lookupByName(type==10?"minecraft:jungle":"minecraft:plains");if(!biome)throw std::runtime_error("Modern biome missing");FixedBiomeSource bs(*biome);
+ auto s=planningTerrain.field()->surface(cp.x*16+32768,cp.z*16+32768);auto biome=d.getBiomeRegistry().lookupByName(type==10?"minecraft:jungle":"minecraft:plains");if(!biome)throw std::runtime_error("Modern biome missing");FixedBiomeSource bs(*biome);
  br::worldgen::ChunkAccessor access(d,bs);
  // SDK omits the native context constructor. Own the documented member types
  // and check the complete layout rather than inventing raw field offsets.

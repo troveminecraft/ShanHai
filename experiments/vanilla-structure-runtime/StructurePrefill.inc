@@ -13,7 +13,7 @@ auto& regionalWarmLatency = structureVegetation.metrics.regionalWarmLatency;
 unsigned prefillLogRows = 0;
 using ReservationAreas = terrain_runtime::StructureVegetationState::Areas;
 void warmStructureRegions(std::vector<ChunkPos> const& points) {
-    structureVegetation.warmRegions(input, kernelContext, points);
+    structureVegetation.warmRegions(planningTerrain.recipe(), planningTerrain.context(), points);
 }
 void clearPrefillWorkers() {
     structureVegetation.clearAfterDrain();
@@ -61,7 +61,7 @@ unsigned filterVegetationVolume(BlockVolume const &volume, ChunkPos cp, Vegetati
 }
 unsigned filterVegetationVolume(BlockVolume const &volume, ChunkPos cp,
                                 std::vector<ReservationAreas> const &groups) {
-    return structureVegetation.filterChunk(input, kernelContext, cp.x, cp.z, groups,
+    return structureVegetation.filterChunk(planningTerrain.recipe(), planningTerrain.context(), cp.x, cp.z, groups,
         [&](auto const& before, auto const& after) {
             return applyVegetationDifference(volume, before, after);
         });
@@ -92,7 +92,7 @@ LL_TYPE_INSTANCE_HOOK(StructurePrefill, ll::memory::HookPriority::Normal, LevelC
     // Discover the same reservation at its distant crown chunks as its trunk.
     // This widens pure prefill discovery only, not native placement/dependency
     // requests. Old non-canopy worlds retain their original 28-block halo.
-    int plantReach=input.at("config").value("forestEcologyRevision",0)>=3?128:28;
+    int plantReach=planningTerrain.recipe().at("config").value("forestEcologyRevision",0)>=3?128:28;
     int padding=(plantReach-28+15)/16,villageRadius=villageChunkReach()+padding;
     std::vector<ChunkPos> vc, sc;
     for (int z = villageCell(cp.z - villageRadius); z <= villageCell(cp.z + villageRadius); ++z)
@@ -151,8 +151,11 @@ LL_TYPE_INSTANCE_HOOK(StructurePrefill, ll::memory::HookPriority::Normal, LevelC
                     if(structureSession.templates.ready(TemplateGroup::Village))save(std::array{-2,c.x,c.z},p.start);
                 }
                 for(auto c:sc)save(std::array{-1,c.x,c.z},autoBlueprint(dim,c,seed).start,true);
-                for(auto [type,c]:ec){auto& p=extraPlan(dim,type,c);
-                    if(type!=7||(mansionHabitatAvailable&&structureSession.templates.ready(TemplateGroup::Mansion)))save(std::array{type,c.x,c.z},p.start);}
+                for (auto [type, candidate] : ec) {
+                    auto& plan = extraPlan(dim, type, candidate);
+                    if (structureSession.templates.extraPlanReady(type, mansionHabitatAvailable))
+                        save(std::array{type, candidate.x, candidate.z}, plan.start);
+                }
             }
         }
         // Underground/native starts can have no plant reservation at all.

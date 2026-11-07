@@ -21,6 +21,13 @@ public:
         return readyGroups[static_cast<std::size_t>(group)].load(std::memory_order_acquire);
     }
 
+    // A mansion candidate can become available after its templates warm.
+    // Both planning and publishing an empty reservation use this decision.
+    bool extraPlanReady(int type, bool mansionHabitatAvailable) const noexcept {
+        constexpr int mansionType = 7;
+        return type != mansionType || (mansionHabitatAvailable && ready(TemplateGroup::Mansion));
+    }
+
     template<class Mutex, class Eligible, class Load, class Report>
     void warm(TemplateGroup group, Mutex& stage, Eligible&& eligible, Load&& load, Report&& report) {
         if (ready(group) || !std::invoke(std::forward<Eligible>(eligible)))

@@ -58,7 +58,7 @@ class CityEcologyTarget final : public WorldBlockTarget {
         return done;
     }
     short getHeightmap(int x, int z) override {
-        return short(field->surface(x + 32768, z + 32768).height + 1);
+        return short(planningTerrain.field()->surface(x + 32768, z + 32768).height + 1);
     }
 };
 bool placeCityEcology(Dimension &d, BlockSource &blocks, BoundingBox const &clip, BlockPos pos, Random &rng,
@@ -140,8 +140,8 @@ std::vector<CityLink> const &cityConnections(StructureStart const &start, uint s
         boxes.push_back(sharedBox(b));
     auto planned = worldgen_rules::cityConnections(
         sharedBox(*start.boundingBox), {int(start.chunkX), int(start.chunkZ)}, seed, boxes,
-        [](int x, int z) { return field->surface(x + 32768, z + 32768); },
-        [](auto const &s, int x, int y, int z) { return field->material(s, x + 32768, y, z + 32768); });
+        [](int x, int z) { return planningTerrain.field()->surface(x + 32768, z + 32768); },
+        [](auto const &s, int x, int y, int z) { return planningTerrain.field()->material(s, x + 32768, y, z + 32768); });
     links = std::move(planned);
     return links;
 }
@@ -275,8 +275,8 @@ void citySurfaceEcology(BlockSource &blocks, BoundingBox const &clip, StructureS
     NativeCityEnvironment env{blocks};
     worldgen_rules::finishCityEnvironment(
         sharedBox(*start.boundingBox), pieces, links, boxes, sharedBox(clip), seed,
-        [](int x, int z) { return field->surface(x + 32768, z + 32768); },
-        [](auto const &s, int x, int y, int z) { return field->material(s, x + 32768, y, z + 32768); }, env);
+        [](int x, int z) { return planningTerrain.field()->surface(x + 32768, z + 32768); },
+        [](auto const &s, int x, int y, int z) { return planningTerrain.field()->material(s, x + 32768, y, z + 32768); }, env);
 }
 
 // Keep the native mansion gate in step with the shared dark-forest catalog.
@@ -296,7 +296,7 @@ class FrozenMansionStart final : public StructureStart {
         chunkX = cp.x;
         chunkZ = cp.z;
         maxYSpawnOffset = 0;
-        BlockPos pos{cp.x * 16 + 8, field->surface(cp.x * 16 + 32776, cp.z * 16 + 32776).height + 1,
+        BlockPos pos{cp.x * 16 + 8, planningTerrain.field()->surface(cp.x * 16 + 32776, cp.z * 16 + 32776).height + 1,
                      cp.z * 16 + 8};
 #ifdef SHANHAI_MC_26_51
         auto previous=frozenMansionOrigin;frozenMansionOrigin=&pos;
@@ -365,8 +365,8 @@ StructureFeature &extraDelegate(Dimension &d, int type) {
 }
 std::unique_ptr<StructureStart> createExtra(Dimension &d, int type, ChunkPos cp) {
     initialize();
-    auto s = field->surface(cp.x * 16 + 32768, cp.z * 16 + 32768);
-    auto const &name = worldBiomeNames.at(s.biome);
+    auto s = planningTerrain.field()->surface(cp.x * 16 + 32768, cp.z * 16 + 32768);
+    auto const &name = planningTerrain.biomeNames().at(s.biome);
     auto b = d.getBiomeRegistry().lookupByName("minecraft:" + name);
     if (!b)
         throw std::runtime_error("Missing native biome");
@@ -374,14 +374,14 @@ std::unique_ptr<StructureStart> createExtra(Dimension &d, int type, ChunkPos cp)
     uint seed = structureSeed(d);
     Random rng(seed, true);
     bedrock_compat::seedStructure(rng, cp.x, cp.z, 165745296 + type, seed);
-    PlanningHeights heights(field.get(), PlanningHeightMode::Cache);
+    PlanningHeights heights(planningTerrain.field(), PlanningHeightMode::Cache);
     if (type >= 10)
         return createModern(d, type, cp);
     if (type == 2)
         return std::make_unique<FrozenShipStart>(
             d, rng, cp, seed,
             worldgen_rules::sharedStructurePlan(
-                input.at("config").value("sharedRules", J::object()).value("revision", std::string{})));
+                planningTerrain.recipe().at("config").value("sharedRules", J::object()).value("revision", std::string{})));
     if (type == 7)
         return std::make_unique<FrozenMansionStart>(d, bs, rng, cp);
     if (type == 9)
@@ -465,7 +465,7 @@ class TerrainExtraFeature final : public StructureFeature {
         uint seed = structureSeed(d);
         std::vector<std::pair<int64_t, ChunkPos>> candidates;
         if (worldgen_rules::sharedStructurePlan(
-                input.at("config").value("sharedRules", J::object()).value("revision", std::string{}))) {
+                planningTerrain.recipe().at("config").value("sharedRules", J::object()).value("revision", std::string{}))) {
             auto x = spacingCell(from.x / 16, s.spacing), z = spacingCell(from.z / 16, s.spacing);
             auto ordered = worldgen_rules::orderedExtraCandidates(
                 s, from.x, from.z, seed,
@@ -549,7 +549,7 @@ bool fitSharedExtra(StructureStart &start, ExtraPlan &result, int type, ChunkPos
         blueprint.pieces.push_back(std::move(p));
     }
     auto plan = worldgen_rules::planExtraLayout(
-        blueprint, [](int x, int z) { return field->surface(x + 32768, z + 32768); }, field->generationHeight()-65);
+        blueprint, [](int x, int z) { return planningTerrain.field()->surface(x + 32768, z + 32768); }, planningTerrain.field()->generationHeight()-65);
     if (!plan.accepted)
         return false;
     result.floor = plan.floor;
@@ -606,7 +606,7 @@ void prepareExtraPlan(Dimension &d, int type, ChunkPos cp, ExtraPlan &r) {
     if (!structureBoxInside(wx - s->radius * 16, wz - s->radius * 16, wx + s->radius * 16,
                             wz + s->radius * 16))
         return;
-    auto surf = field->surface(wx + 32768, wz + 32768);
+    auto surf = planningTerrain.field()->surface(wx + 32768, wz + 32768);
     if (!structureIncluded(extraNames[type]) ||
         !worldgen_rules::extraAnchorAllowed(type, surf, mansionHabitatAvailable))
         return;
@@ -625,7 +625,7 @@ void prepareExtraPlan(Dimension &d, int type, ChunkPos cp, ExtraPlan &r) {
     if (!start || !start->isValid())
         return;
     bool unified = worldgen_rules::sharedStructurePlan(
-        input.at("config").value("sharedRules", J::object()).value("revision", std::string{}));
+        planningTerrain.recipe().at("config").value("sharedRules", J::object()).value("revision", std::string{}));
     if (unified) {
         if (!fitSharedExtra(*start, r, type, cp, structureSeed(d)))
             return;
@@ -635,7 +635,7 @@ void prepareExtraPlan(Dimension &d, int type, ChunkPos cp, ExtraPlan &r) {
             int lo = INT_MAX, hi = -64;
             for (int z = b.min.z; z <= b.max.z; z += 3)
                 for (int x = b.min.x; x <= b.max.x; x += 3) {
-                    auto t = field->surface(x + 32768, z + 32768);
+                    auto t = planningTerrain.field()->surface(x + 32768, z + 32768);
                     if (!worldgen_rules::extraFootprintAllowed(type, t))
                         return;
                     lo = std::min(lo, t.height);
@@ -702,7 +702,7 @@ void prepareExtraPlan(Dimension &d, int type, ChunkPos cp, ExtraPlan &r) {
                 int lo = INT_MAX, hi = -64;
                 for (int z = b.min.z; z <= b.max.z; ++z)
                     for (int x = b.min.x; x <= b.max.x; ++x) {
-                        auto t = field->surface(x + 32768, z + 32768);
+                        auto t = planningTerrain.field()->surface(x + 32768, z + 32768);
                         if (t.water >= t.height || t.river || t.lake || t.volcanic > .01 ||
                             t.iceHabitat > .01 || villageStyle(t.biome) < 0)
                             return;
@@ -731,7 +731,7 @@ void prepareExtraPlan(Dimension &d, int type, ChunkPos cp, ExtraPlan &r) {
                 int lo = INT_MAX, hi = -64;
                 for (int z = b.min.z; z <= b.max.z; ++z)
                     for (int x = b.min.x; x <= b.max.x; ++x) {
-                        auto t = field->surface(x + 32768, z + 32768);
+                        auto t = planningTerrain.field()->surface(x + 32768, z + 32768);
                         if (t.ocean < .5 || t.water < 30 || t.height > 25 || t.height < -40 || t.lake ||
                             t.river || t.iceHabitat > .01)
                             return;
@@ -748,13 +748,13 @@ void prepareExtraPlan(Dimension &d, int type, ChunkPos cp, ExtraPlan &r) {
         }
         auto b = *start->boundingBox;
         bool underground = worldgen_rules::extraUnderground(type);
-        if (b.min.y < -58 || b.max.y > (field->generationHeight()-74) || (underground && b.max.y > surf.height - 10) ||
+        if (b.min.y < -58 || b.max.y > (planningTerrain.field()->generationHeight()-74) || (underground && b.max.y > surf.height - 10) ||
             b.min.x < wx - s->radius * 16 || b.max.x > wx + s->radius * 16 || b.min.z < wz - s->radius * 16 ||
             b.max.z > wz + s->radius * 16)
             return;
         for (int z = b.min.z; z <= b.max.z; z += 16)
             for (int x = b.min.x; x <= b.max.x; x += 16) {
-                auto t = field->surface(x + 32768, z + 32768);
+                auto t = planningTerrain.field()->surface(x + 32768, z + 32768);
                 if ((underground && t.height < b.max.y + 8) ||
                     (!extraMarine(type) && type != 4 && t.ocean > .1) || t.volcanic > .01)
                     return;
@@ -822,7 +822,7 @@ void prepareExtraPlan(Dimension &d, int type, ChunkPos cp, ExtraPlan &r) {
 }
 
 ExtraPlan &extraPlan(Dimension &d, int type, ChunkPos cp) {
-    if (type == 7 && (!mansionHabitatAvailable || !structureSession.templates.ready(TemplateGroup::Mansion))) {
+    if (!structureSession.templates.extraPlanReady(type, mansionHabitatAvailable)) {
         static ExtraPlan pending;
         return pending;
     }
@@ -865,20 +865,20 @@ VegetationPair &extraVegetationPair(ExtraPlan const &p) {
             vegetationPairs.erase(vegetationPairs.begin());
         VegetationPair pair;
         pair.normal =
-            std::make_unique<terrain_kernel::Generator>(input, std::vector<std::array<int, 4>>{}, true, field.get());
+            std::make_unique<terrain_kernel::Generator>(planningTerrain.recipe(), std::vector<std::array<int, 4>>{}, true, planningTerrain.field());
         std::vector<std::array<int, 4>> occupied;
         for (auto const &piece : *p.start->pieces) {
             if (auto area = piecePlantReservation(*piece))
                 occupied.push_back(*area);
         }
-        pair.reserved = std::make_unique<terrain_kernel::Generator>(input, occupied, true, field.get());
+        pair.reserved = std::make_unique<terrain_kernel::Generator>(planningTerrain.recipe(), occupied, true, planningTerrain.field());
         it = vegetationPairs.emplace(key, std::move(pair)).first;
     }
     return it->second;
 }
 void placeExtras(Dimension &d, BlockSource &blocks, ChunkPos cp,
                  std::vector<std::pair<int, ChunkPos>> const &candidates, uint seed, bool prefiltered) {
-    BoundingBox clip{{cp.x * 16, -64, cp.z * 16}, {cp.x * 16 + 15, (field->generationHeight()-65), cp.z * 16 + 15}};
+    BoundingBox clip{{cp.x * 16, -64, cp.z * 16}, {cp.x * 16 + 15, (planningTerrain.field()->generationHeight()-65), cp.z * 16 + 15}};
     for (auto const &[type, anchor] : candidates) {
         auto &p = extraPlan(d, type, anchor);
         if (!p.start)
@@ -1048,7 +1048,7 @@ void placeExtras(Dimension &d, BlockSource &blocks, ChunkPos cp,
             } env{blocks};
             worldgen_rules::submergeStructure(
                 sharedBox(b), sharedBox(clip),
-                [](int x, int z) { return field->surface(x + 32768, z + 32768).water; }, env);
+                [](int x, int z) { return planningTerrain.field()->surface(x + 32768, z + 32768).water; }, env);
         }
         if (!auditPlanningStarts && worldgen_rules::extraPopulationRequired(type))
             queueStructureEntities(p.start, clip, extraNames[type], anchor, seed);

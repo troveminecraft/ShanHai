@@ -12,7 +12,7 @@ J structurePerformance(){
   out.push_back({{"phase",s[0]>=0&&s[0]<4?phases[s[0]]:"unknown"},{"chunk",{s[1],s[2]}},{"waitMs",s[3]/1000.},{"holdMs",s[4]/1000.}});
  }return out;};
  result["slowLocks"]=sites(stageMutex.slowSnapshot());result["longestHolds"]=sites(stageMutex.longestSnapshot());
- if(kernelContext)result["regionalPlans"]=kernelContext->statistics();return result;
+ if(planningTerrain.context())result["regionalPlans"]=planningTerrain.context()->statistics();return result;
 }
 void writeStructurePerformance(){
  static unsigned ticks=0;if(++ticks%100)return;
