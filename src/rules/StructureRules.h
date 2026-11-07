@@ -24,11 +24,16 @@ inline int villageStyle(int biome){
 template<class Surface>
 int structureClimateBiome(Surface const& s, bool enabled) {
  if (!enabled) return s.biome;
+ // Older surfaces derive a generic snowy ID from the cover value. Current
+ // terrain may already have selected that same ID with its regional snow
+ // boundary, or selected an independent climate such as an open lake.
+ int climate = s.biome < 29 && s.snowCover > .70 ? s.biome + 29 : s.biome;
  if constexpr (requires { s.climateBiome; })
-  if (s.climateBiome >= 0) return s.climateBiome;
- if (s.snowCover > .70 && (villageStyle(s.biome) >= 0 || s.biome == 10 || s.biome == 13))
+  if (s.climateBiome >= 0) climate = s.climateBiome;
+ bool snowyParent = s.biome >= 0 && s.biome < 29 && climate == s.biome + 29;
+ if (snowyParent && (villageStyle(s.biome) >= 0 || s.biome == 10 || s.biome == 13))
   return 5; // Stock ice plains village/igloo pool.
- return s.biome;
+ return climate;
 }
 template<class S> bool villageSurfaceAllowed(S const&s,int style){
  return style>=0&&villageStyle(s.biome)==style&&s.water<s.height&&!s.lake&&!s.river&&!s.volcanic&&!s.stone&&s.iceHabitat<.01;

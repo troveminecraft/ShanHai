@@ -1,6 +1,7 @@
 #include "rules/OrderedVillage.h"
 #include "rules/StructureFinish.h"
 #include "rules/FrozenGround.h"
+#include "native/ClimateBiome.h"
 #include <iostream>
 
 namespace {
@@ -35,6 +36,32 @@ void templateClimate() {
           "structures on solid glacier body");
     raw.iceHabitat=0;raw.water=144;
     check(!villageTemplateBiome({3,-2},sample), "submerged village");
+}
+void encodedStock() {
+    nativegen::Surface s;
+    // Exercise the actual encoder used in finished game chunks, including an
+    // explicit snowy ID below the historical 0.70 fallback threshold.
+    for (int parent = 0; parent <= 62; ++parent)
+        for (int selected : {-1,parent,parent+29,18,38,63,64})
+            for (double cover : {0.,.40,.70,.71,1.}) {
+                s.biome=parent;s.climateBiome=selected;s.snowCover=cover;
+                int actual=nativegen::encodedClimateBiome(s,true);
+                bool coldStock=parent<29 && actual==parent+29 &&
+                    (villageStyle(parent)>=0 || parent==10 || parent==13);
+                check(structureClimateBiome(s,true)==(coldStock?5:actual),"structure stock disagrees with encoded climate");
+                check(structureClimateBiome(s,false)==parent,"historical structure selected new stock");
+            }
+    s.biome=12;s.climateBiome=41;s.snowCover=.49;s.height=142;s.water=-64;
+    auto sample=[&](int,int){auto value=s;value.biome=structureClimateBiome(s,true);return value;};
+    check(villageTemplateBiome({145,-320},sample)==5 && villageStyle(sample(0,0).biome)==0,
+          "encoded snowy savanna cannot create stock snow village");
+    check(scatteredCenterAllowed(sample(0,0)) && scatteredName(sample(0,0).biome)=="igloo",
+          "encoded snowy savanna cannot select the ice igloo stock");
+    for (auto [base,encoded] : {std::pair{18,18},{60,63},{58,38},{7,64}}) {
+        s.biome=base;s.climateBiome=encoded;s.snowCover=1;
+        check(!villageTemplateBiome({0,0},sample) && !scatteredCenterAllowed(sample(0,0)),
+              "independent climate expanded into a village or igloo");
+    }
 }
 void siting() {
     auto candidates=[](int x,int z){return ChunkPosition{1000*x,1000*z};};
@@ -89,6 +116,6 @@ void snowAfterWrites() {
 }
 }
 int main(){
-    try{templateClimate();siting();snowAfterWrites();std::cout<<"structure climate, bounded settlement siting and snow support passed\n";}
+    try{templateClimate();encodedStock();siting();snowAfterWrites();std::cout<<"structure climate, bounded settlement siting and snow support passed\n";}
     catch(std::exception const&e){std::cerr<<e.what()<<'\n';return 1;}
 }
