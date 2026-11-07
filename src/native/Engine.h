@@ -123,7 +123,7 @@ class Engine {
  #include "IceSpires.inc"
  std::vector<terrain_snow::Plant> snowPlants;
  KARMA_NOINLINE void variantSnowCover(int x0,int z0,std::vector<uint16_t>&raw,std::array<Surface,256>const&surfaces){
-  features::variantSnowCover(x0,z0,Height,{field.elevationVariantsEnabled(),profile.surface.glacierEcology,profile.surface.snowPlantLayers},fractureNoise,raw,surfaces,snowPlants);
+  features::variantSnowCover(x0,z0,Height,{field.elevationVariantsEnabled(),profile.surface.glacierEcology,profile.surface.snowPlantLayers,profile.revision>=226},fractureNoise,raw,surfaces,snowPlants);
  }
  KARMA_NOINLINE void glacierCliffSkin(int x0,int z0,std::vector<uint16_t>&raw,std::array<Surface,256>const&surfaces){
   features::glacierCliffSkin(x0,z0,Height,profile.surface.glacierCliffSkin,raw,surfaces,[&](int x,int z){return field.surface(x,z);});
@@ -254,6 +254,12 @@ public:
  void caveWaterfalls(int x0,int z0,std::vector<uint16_t>&raw){
   if(!forestDesign)return;
   auto candidates=field.caveFalls((x0-32768)/16,(z0-32768)/16);
+  if(profile.revision>=226)std::erase_if(candidates,[&](auto const& p){
+   auto s=field.surface(p[0]+32768,p[2]+32768,false);
+   return features::opensOnFrozenCliff(s,p[1],[&](int dx,int dz){
+    return field.surface(p[0]+32768+dx,p[2]+32768+dz,false);
+   });
+  });
   features::caveWaterfalls(x0,z0,Height,raw,candidates,[&](int x,int y,int z){
    auto s=field.surface(x,z);return field.material(s,x,y,z);
   });

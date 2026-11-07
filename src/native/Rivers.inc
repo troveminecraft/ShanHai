@@ -10,6 +10,49 @@ std::vector<RiverSegment> riverSegments;
 std::unordered_map<uint64_t,std::vector<size_t>> riverBins;
 std::vector<WaterfallLandform> waterfallForms;
 std::unordered_map<uint64_t,std::vector<size_t>> waterfallBins;
+public:
+ // One query per candidate. Test the projected base and leaning tip against
+ // whole river segments and lake spans, including space between root samples.
+ template<size_t N>
+ bool waterCrossesIceSpire(int x,int z,double ax,double az,double rx,double rz,
+                          std::array<double,N> const& nx,std::array<double,N> const& nz,
+                          std::array<double,N> const& baseDistance){
+  int minX=x+int(std::floor(std::min(-rx,ax)-2)),maxX=x+int(std::ceil(std::max(rx,ax)+2));
+  int minZ=z+int(std::floor(std::min(-rz,az)-2)),maxZ=z+int(std::ceil(std::max(rz,az)+2));
+  for(int Z:{minZ,maxZ})for(int X:{minX,maxX})ensureStreamingRegions(X+32768,Z+32768);
+  std::array<double,N> bound;
+  for(size_t k=0;k<N;++k)bound[k]=std::max(baseDistance[k],nx[k]*ax+nz[k]*az)+1.5;
+  auto crosses=[&](double x1,double z1,double x2,double z2,double width){
+   if(std::max(x1,x2)+width<minX||std::min(x1,x2)-width>maxX||
+      std::max(z1,z2)+width<minZ||std::min(z1,z2)-width>maxZ)return false;
+   double lo=0.,hi=1.;
+   for(size_t k=0;k<N;++k){
+    double margin=bound[k]+width-nx[k]*(x1-x)-nz[k]*(z1-z);
+    double slope=nx[k]*(x2-x1)+nz[k]*(z2-z1);
+    if(slope>0)hi=std::min(hi,margin/slope);
+    else if(slope<0)lo=std::max(lo,margin/slope);
+    else if(margin<0)return false;
+    if(lo>hi)return false;
+   }
+   return true;
+  };
+  for(int gz=int(std::floor(minZ/64.));gz<=int(std::floor(maxZ/64.));++gz)
+   for(int gx=int(std::floor(minX/64.));gx<=int(std::floor(maxX/64.));++gx){
+    auto found=riverBins.find(key2(gx,gz));if(found==riverBins.end())continue;
+    for(auto id:found->second){
+     auto const&r=riverSegments[id];
+     // Bound width noise, confluence and outer-bank expansion at this reach.
+     if(crosses(r.ax,r.az,r.bx,r.bz,std::max(1.2,1.8*std::max(r.ar,r.br))))return true;
+    }
+   }
+  for(int Z=minZ;Z<=maxZ;++Z)if(auto row=lakeMasks.row(Z,unboundedRegions))
+   for(auto const&span:*row){
+    if(span.x0>maxX)break;
+    if(span.cell.flooded&&span.x1>=minX&&crosses(span.x0,Z,span.x1,Z,0.))return true;
+   }
+  return false;
+ }
+private:
 int waterfallWater(int x,int z,int water,int ground){
  auto b=waterfallBins.find(key2(int(std::floor(x/64.)),int(std::floor(z/64.))));if(b==waterfallBins.end())return water;
  for(auto id:b->second){auto const&f=waterfallForms[id];double dx=x-f.x,dz=z-f.z,u=dx*f.nx+dz*f.nz,w=-dx*f.nz+dz*f.nx;
@@ -24,8 +67,15 @@ void waterfallErosion(Surface&s,int wx,int wz){
  if(waterfallForms.empty()||s.lake||s.stone>.01||s.volcanic>0)return;
  int x=wx-32768,z=wz-32768;auto b=waterfallBins.find(key2(int(std::floor(x/64.)),int(std::floor(z/64.))));
  if(b==waterfallBins.end())return;
- for(auto id:b->second){auto const&f=waterfallForms[id];auto section=waterfallSection(f,x,z);
+ for(auto id:b->second){auto const&f=waterfallForms[id];auto section=profile.revision>=226?erodedWaterfallSection(f,x,z,terrainSeed):waterfallSection(f,x,z);
   if(!section.rock)continue;s.waterfallRock=true;
+  if(profile.revision>=226){
+   s.waterfallIcicle=uint8_t(section.icicleDepth);
+   // High spill columns may have been excavated all the way to the receiver
+   // for liquid face-connectivity. Keep only the upper ledge above the pool.
+   if(s.river>0&&s.water>=f.lower+6&&s.height<=f.lower+2)
+    s.waterfallToe=int16_t(std::max(int(f.lower),s.height));
+  }
   if(section.cutLow>-32768){int high=std::min(section.cutHigh,s.height-7);
    if(high>=section.cutLow){s.waterfallCutLow=section.cutLow;s.waterfallCutHigh=high;}
   }
@@ -361,6 +411,10 @@ void riverRelief(Surface&s,int wx,int wz,bool connectWater=true,bool fitWater=fa
     if(containedWaterways)neighbour=waterGround(wx+dx,wz+dz);
     else if(waterfallReach||(alluvialBanks&&!marine&&shoal>0))neighbour=compute(wx+dx,wz+dz,false);
     riverRelief(neighbour,wx+dx,wz+dz,false,containedWaterways);
+    if(profile.revision>=226&&neighbour.river>0&&water>=neighbour.water+6){
+     // A measured step on a tributary may have no planned waterfall flag.
+     s.waterfallToe=s.waterfallToe==-32768?int16_t(neighbour.water):std::min(s.waterfallToe,int16_t(neighbour.water));
+    }
     if(neighbour.river>0||(alluvialBanks&&neighbour.water>neighbour.height))bed=std::min(bed,double(neighbour.water-1));
    }
   }
@@ -499,6 +553,17 @@ void riverRelief(Surface&s,int wx,int wz,bool connectWater=true,bool fitWater=fa
  s.cliffLow=s.cliffHigh=-32768;s.drip=0;
  if(best<=0&&s.height<water){s.water=std::max(s.water,water);s.kind=2;s.river=1;if(!receivingLake){s.lake=0;s.lakeFrozen=false;}}
  else if(depositedBar){s.water=std::max(s.water,water);s.kind=2;s.riverDeposit=true;}
+ if(s.waterfallToe!=-32768&&s.river>0){
+  // A narrow, unplanned ledge has room for occasional small drips. Mainstem
+  // descriptors below supply a whole width-aware family for a shared lip.
+  int gx=int(std::floor(x/5.)),gz=int(std::floor(z/5.));
+  double tipX=(gx+.25+.5*hash01(gx,gz,terrainSeed^52913))*5.;
+  double tipZ=(gz+.25+.5*hash01(gx,gz,terrainSeed^52915))*5.;
+  double taper=std::max(0.,1.-std::hypot(x-tipX,z-tipZ)/1.7);
+  double length=std::min(23.,(water-s.waterfallToe)*.29)*(.65+.35*hash01(gx,gz,terrainSeed^52917));
+  if(radius<=3.)taper=std::max(taper,1-smooth(0.,radius+.6,dist));
+  s.waterfallIcicle=uint8_t(std::ceil(taper*length));
+ }
  waterfallErosion(s,wx,wz);
 }
 

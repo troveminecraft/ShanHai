@@ -1,4 +1,5 @@
 #pragma once
+#include "../Surface.h"
 #include <array>
 #include <cstdint>
 #include <initializer_list>
@@ -6,6 +7,22 @@
 #include <utility>
 
 namespace nativegen::features {
+// A cave nozzle can stand one block inside a cliff and still discharge onto
+// its exterior. Query only its four faces, after deciding the site is frozen.
+template<class Neighbour>
+bool opensOnFrozenCliff(Surface const& here,int y,Neighbour neighbour){
+    if(!glacialWaterClimate(here))return false;
+    auto exposed=[y](Surface const& s){
+        return y>=s.height || (y>=s.waterfallCutLow&&y<=s.waterfallCutHigh) ||
+               (y>=s.cliffLow&&y<=s.cliffHigh) || (y>=s.riverCutLow&&y<=s.riverCutHigh) ||
+               (y>=s.seaCutLow&&y<=s.seaCutHigh);
+    };
+    if(exposed(here))return true;
+    for(auto [dx,dz]:std::array<std::pair<int,int>,4>{{{1,0},{-1,0},{0,1},{0,-1}}})
+        if(exposed(neighbour(dx,dz)))return true;
+    return false;
+}
+
 // Borrow one aligned 16x16 column-major buffer (384/576 entries per column,
 // origin Y=-64) and candidates owned by this chunk. Candidate coordinates are
 // signed game coordinates; materialAt receives internal X/Z (+32768) and Y.

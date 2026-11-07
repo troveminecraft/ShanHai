@@ -15,7 +15,11 @@ class ForestProfileTest(unittest.TestCase):
         common=palette(enable({'config':{}},'26.20'))
         modern=palette(enable({'config':{}},'26.51'))
         self.assertEqual((len(common['palette']),len(common['biomeNames'])),(251,62))
-        self.assertEqual((len(modern['palette']),len(modern['biomeNames'])),(251,63))
+        self.assertEqual((len(modern['palette']),len(modern['biomeNames'])),(251,65))
+        self.assertEqual(modern['biomeNames'][63:],['ice_plains','ice_plains_spikes'])
+        saved=palette({'config':{'forestEcologyRevision':3},'capabilityProfile':'bedrock-26.51-forests-v2'})
+        self.assertEqual(saved['biomeNames'],modern['biomeNames'][:63])
+        self.assertEqual(saved['palette'],modern['palette'])
         for name in ['poplar','red_shrub','shelf_mushroom','dappled_forest']:
             self.assertNotIn(name,str(common))
         self.assertIn('dappled_forest',modern['biomeNames'])

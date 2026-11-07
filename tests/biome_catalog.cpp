@@ -41,5 +41,13 @@ int main(){
  s.height=150;assert(matches(get("peakarma:inland_basin"),s,true));
  s.basinWeight=0;assert(!matches(get("peakarma:inland_basin"),s,true));
  s.volcanic=.7;assert(matches(get("peakarma:volcano"),s,true));
+ s={};s.biome=forest_capabilities::Cherry;s.climateBiome=forest_capabilities::SnowyCherry;s.snowCover=.65;
+ auto const& snowyCherry=get("peakarma:snowy_cherry_grove");
+ assert(!available(snowyCherry,63,true)&&available(snowyCherry,65,true));
+ assert(matches(snowyCherry,s,true)&&!matches(get("peakarma:cherry_grove"),s,true));
+ assert(nativegen::encodedClimateBiome(s,true)==63);
+ s.biome=24;s.height=450;s.superGlacier=s.glacier=.85;s.climateBiome=forest_capabilities::GlacialHighPeaks;
+ assert(matches(get("peakarma:glacial_high_peaks"),s,true)&&matches(get("peakarma:super_glacier"),s,true));
+ assert(nativegen::encodedClimateBiome(s,true)==64);
  std::cout<<ids.size()<<" unique namespaced biomes/landforms; locale, host capabilities, snow and landform matching passed\n";
 }

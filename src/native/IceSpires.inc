@@ -23,6 +23,7 @@ IceSpireDescriptor iceSpireDescriptor(int gx,int gz,int X,int Z){return iceSpire
   for(int k=0;k<7;++k){auto t=field.surface(X+int(std::round(vx[k]))+32768,Z+int(std::round(vz[k]))+32768,false);if(t.glacier<.45||t.river||t.lake||t.water>=t.height||t.volcanic>.01||std::abs(t.height-s.height)>12)valid=false;}
   if(slantedGlaciers)for(double u:{.25,.5,.75,1.}){auto t=field.surface(X+int(std::round(ax*u))+32768,Z+int(std::round(az*u))+32768,false);if(t.glacier<.45||t.river||t.lake||t.water>=t.height||t.volcanic>.01)valid=false;}
   if(!valid)return out;
+  if(profile.revision>=226&&field.waterCrossesIceSpire(X,Z,ax,az,rx,rz,nx,nz,distance))return out;
   out.valid=true;out.base=s.height;out.height=height;out.ax=ax;out.az=az;out.nx=nx;out.nz=nz;out.distance=distance;return out;
  });}
 // Irregular polygon sections: slanted profiles clip both vertical ends,
@@ -64,6 +65,10 @@ KARMA_NOINLINE void refinedIceSpires(int x0,int z0,std::vector<uint16_t>&raw,std
      };
      // A sub-block conservative rim keeps a tilted voxel tip face-connected.
      auto outer=interval(-.9);if(outer.first>outer.second)continue;
+     // Only the base rests on uneven, dry ground. The leaning upper shaft
+     // stays clear of terrain beneath its projection.
+     if(profile.revision>=226&&seg==0&&inside&&outer.first==base&&t.height<base&&t.height>=base-12)
+      for(int y=t.height+1;y<base;++y)if(!col[y+64])col[y+64]=143;
      auto mantle=interval(.45),core=interval(2.5);core.second=std::min(core.second,base+int(std::ceil(height*.76))-1);
      int offset=int(r(51331)*19);
      for(int y=std::max(t.height+1,outer.first);y<=std::min(Height-65,outer.second);++y){uint16_t b=y<mantle.first||y>mantle.second?9:y>=core.first&&y<=core.second&&(y+offset)%23<15?144:143;

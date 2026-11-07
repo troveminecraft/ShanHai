@@ -152,7 +152,7 @@ public:
                         found=id;break;
                     }
                     s.biome=found;
-                }
+                }else if(s.climateBiome>=0)s.biome=s.climateBiome;
                 return s;
             };
             auto valid=[infinite](int X,int Z){
@@ -161,8 +161,13 @@ public:
             };
             auto stopped=[&]{return stop.stop_requested()||std::chrono::steady_clock::now()>=deadline;};
             auto anchorGrid=[&](int id){return field.biomeSearchGrid(catalogQuery?biome_catalog::entries().at(id).biome:id);};
-            bool anchorsOnly=recipe.contains("regionalGeneration")&&std::all_of(ids.begin(),ids.end(),[&](int id){return anchorGrid(id)>0;});
-            int searchRadius=anchorsOnly?16384:8192;
+            bool anchored=recipe.contains("regionalGeneration")&&std::all_of(ids.begin(),ids.end(),[&](int id){return anchorGrid(id)>0;});
+            // A cold subset of a grove or a summit can miss its owner's coarse probes.
+            bool anchorsOnly=anchored&&std::none_of(ids.begin(),ids.end(),[&](int id){
+                int biome=catalogQuery?biome_catalog::entries()[id].biome:id;
+                return biome==forest_capabilities::SnowyCherry||biome==forest_capabilities::GlacialHighPeaks;
+            });
+            int searchRadius=anchored?16384:8192;
             auto exact=[&](int X,int Z){return classify(field.surface(X+32768,Z+32768,false));};
             auto hit=[&](int X,int Z){
                 if(stopped()||!valid(X,Z)||std::max(std::abs(X-x),std::abs(Z-z))>searchRadius)return false;
@@ -181,7 +186,7 @@ public:
             if(!found)for(int id:ids){
                 int biome=catalogQuery?biome_catalog::entries().at(id).biome:id;
                 int grid=field.biomeSearchGrid(biome);if(!grid)continue;
-                int offset=biome==60?32768:0;
+                int offset=(biome==forest_capabilities::Cherry||biome==forest_capabilities::SnowyCherry)?32768:0;
                 int gx=int(std::floor((x+offset)/double(grid))),gz=int(std::floor((z+offset)/double(grid)));
                 int reach=int(std::ceil(double(searchRadius)/grid))+1;
                 for(int ring=0;ring<=reach&&!found&&!stopped();++ring)

@@ -45,6 +45,9 @@ class Field {
  bool queryHintsOnly=false;
  J const&data;J const&C;uint32_t terrainSeed;
  terrain_recipe::GenerationProfile const profile{data};
+ bool const regionalClimateTransitions=profile.revision>=226;
+ bool const extendedClimateBiomes=regionalClimateTransitions&&
+     data.value("capabilityProfile",std::string{})==forest_capabilities::ModernClimate;
  TerrainParameters const parameters{C};Density graph,caves;
  // Existing field-pass names are read-only views of the one decoded recipe.
  // The aliases preserve the internal pass/test boundary without mutable copies.
@@ -344,6 +347,21 @@ for(int gx=terrain_bounds::MinBlock/4608-1;gx<=terrain_bounds::MaxBlock/4608+1;+
   return clamp(.62+noise*.45-std::max(0.,mountainClimateHeight(landscapeAltitude(s.height),mountainPeakY)-(elevatedLandscape?68.:48.))*.004,0,1);
  }
  std::array<double,3> regionalClimate(int x,int z){
+  if(regionalClimateTransitions){
+   // Rotate the lattice and sample each node in world space. Smooth regions
+   // then follow the seed's climate instead of contouring 64-block X/Z cells.
+   constexpr double pitch=112., c=.9238795325112867, sn=.3826834323650898;
+   double X=(c*x+sn*z)/pitch,Z=(-sn*x+c*z)/pitch;
+   int gx=int(std::floor(X)),gz=int(std::floor(Z));
+   auto at=[&](int a,int b){return climateNodes.get(key2(a,b),[&]{
+    int wx=roundJS(pitch*(c*a-sn*b)),wz=roundJS(pitch*(sn*a+c*b));
+    auto sample=base(wx,wz);return std::array{sample.T,sample.H,surfaceTemperature(sample,wx,wz)};
+   });};
+   auto a=at(gx,gz),b=at(gx+1,gz),d=at(gx,gz+1),e=at(gx+1,gz+1);
+   double u=smooth(0.,1.,X-gx),v=smooth(0.,1.,Z-gz);std::array<double,3> result{};
+   for(int i=0;i<3;++i)result[i]=mix(v,mix(u,a[i],b[i]),mix(u,d[i],e[i]));
+   return result;
+  }
   constexpr double pitch=64.;int gx=int(std::floor(x/pitch)),gz=int(std::floor(z/pitch));
   auto at=[&](int a,int b){return climateNodes.get(key2(a,b),[&]{auto s=base(a*64,b*64);return std::array<double,3>{s.T,s.H,surfaceTemperature(s,a*64,b*64)};});};
   auto a=at(gx,gz),b=at(gx+1,gz),c=at(gx,gz+1),d=at(gx+1,gz+1);
@@ -351,10 +369,17 @@ for(int gx=terrain_bounds::MinBlock/4608-1;gx<=terrain_bounds::MaxBlock/4608+1;+
   std::array<double,3> out{};for(int i=0;i<3;++i)out[i]=(a[i]*(1-u)+b[i]*u)*(1-v)+(c[i]*(1-u)+d[i]*u)*v;
   return out;
  }
- Surface computeSurface(int x,int z,bool slope=false){ensureStreamingIce(x,z);auto s=base(x,z);if(mushroomSurface(s,x,z))return s;if(dryHabitatWeight(x,z)<.25)wetlandRelief(s,x,z);scarpRelief(s,x,z);fluvialRelief(s,x,z);auto const&q=C.at("transition");double bw=num(q,"climateWidth"),ew=num(q,"elevationWidth"),T=surfaceTemperature(s,x,z),H=s.H,e=s.closedBasin?std::max(.12,s.continuous):s.continuous;auto climate=regionalClimate(x,z);if(s.stone==0){T=.1*T+.9*(elevationVariants?climate[2]:mix(smooth(96.,128.,s.height),climate[0],climate[2]));H=.1*H+.9*climate[1];}badlandsClimate(T,H,x,z);if(mountainEcologyActive(s))s.ecologyT=T;auto above=[](double v,double t,double w){return smooth(t-w,t+w,v);};auto below=[&](double v,double t,double w){return 1-above(v,t,w);};std::array<double,17>W{};double water=below(e,0,ew),dry=1-water,open=water*above(T,.22,bw),shore=dry*below(e,.02,ew),land=dry*above(e,.02,ew);W[2]=water*below(T,.22,bw);W[0]=open*below(e,-.42,ew*6);W[1]=open*above(e,-.42,ew*6);W[4]=shore*below(T,.22,bw);W[3]=shore*above(T,.22,bw);W[5]=land*below(T,.20,bw);double cold=land*above(T,.20,bw)*below(T,.34,bw),temperate=land*above(T,.34,bw)*below(T,.64,bw),wet=temperate*above(H,.66,bw),warm=land*above(T,.64,bw);W[7]+=cold*below(H,.28,bw);W[6]+=cold*above(H,.28,bw);W[7]+=temperate*below(H,.28,bw);W[8]+=temperate*above(H,.28,bw)*below(H,.48,bw);W[9]+=temperate*above(H,.48,bw)*below(H,.66,bw)+wet*above(e,.06,ew*6);W[10]+=wet*below(e,.06,ew*6);W[11]+=warm*below(H,.30,bw);W[12]+=warm*above(H,.30,bw)*below(H,.58,bw);W[13]+=warm*above(H,.58,bw);
+ Surface computeSurface(int x,int z,bool slope=false){ensureStreamingIce(x,z);auto s=base(x,z);if(mushroomSurface(s,x,z))return s;if(dryHabitatWeight(x,z)<.25)wetlandRelief(s,x,z);scarpRelief(s,x,z);fluvialRelief(s,x,z);auto const&q=C.at("transition");double bw=num(q,"climateWidth"),ew=num(q,"elevationWidth"),T=surfaceTemperature(s,x,z),H=s.H,e=s.closedBasin?std::max(.12,s.continuous):s.continuous;auto climate=regionalClimate(x,z);if(s.stone==0){T=.1*T+.9*(elevationVariants?climate[2]:mix(smooth(96.,128.,s.height),climate[0],climate[2]));H=.1*H+.9*climate[1];}badlandsClimate(T,H,x,z);if(regionalClimateTransitions||mountainEcologyActive(s))s.ecologyT=T;auto above=[](double v,double t,double w){return smooth(t-w,t+w,v);};auto below=[&](double v,double t,double w){return 1-above(v,t,w);};std::array<double,17>W{};double water=below(e,0,ew),dry=1-water,open=water*above(T,.22,bw),shore=dry*below(e,.02,ew),land=dry*above(e,.02,ew);W[2]=water*below(T,.22,bw);W[0]=open*below(e,-.42,ew*6);W[1]=open*above(e,-.42,ew*6);W[4]=shore*below(T,.22,bw);W[3]=shore*above(T,.22,bw);W[5]=land*below(T,.20,bw);double hotStart=regionalClimateTransitions?.705:.64;double wetTropics=regionalClimateTransitions?.64:.58;double cold=land*above(T,.20,bw)*below(T,.34,bw),temperate=land*above(T,.34,bw)*below(T,hotStart,bw),wet=temperate*above(H,.66,bw),warm=land*above(T,hotStart,bw);W[7]+=cold*below(H,.28,bw);W[6]+=cold*above(H,.28,bw);W[7]+=temperate*below(H,.28,bw);W[8]+=temperate*above(H,.28,bw)*below(H,.48,bw);W[9]+=temperate*above(H,.48,bw)*below(H,.66,bw)+wet*above(e,.06,ew*6);W[10]+=wet*below(e,.06,ew*6);W[11]+=warm*below(H,.30,bw);W[12]+=warm*above(H,.30,bw)*below(H,wetTropics,bw);W[13]+=warm*above(H,wetTropics,bw);
  // Only qualified large regions may be deserts; warm dry microclimates
  // elsewhere remain savanna, while beaches and river/lake sand retain their roles.
  if(largeDesertOnly){W[12]+=W[11];W[11]=0;}
+ if(regionalClimateTransitions&&W[12]>0){
+  // Warm grassland grades into meadow on the moister, less tropical side.
+  // A broad irregular edge retains a connected hot, dry acacia province.
+  double moisture=H+.065*biomeNoise.at((x+.32*z)/1050.,(z-.32*x)/1050.);
+  double share=.88*smooth(.39,.63,moisture)*(1-smooth(.76,.91,T));
+  double meadow=W[12]*share;W[12]-=meadow;W[8]+=meadow;
+ }
  for(int b:{8,9,6,7}){double mv=W[b]*(elevationVariants?0.:s.mount);W[b]-=mv;W[14]+=mv;}for(int b:{8,7,12}){double mv=W[b]*(elevationVariants?0.:s.plateau)*(completedBiomes?above(T,.48,bw)*below(H,.58,bw):1.);W[b]-=mv;W[15]+=mv;}double take=(elevationVariants?0.:s.basin)*below(H,.32,bw);for(int b=5;b<16;b++){double mv=W[b]*take;W[b]-=mv;W[16]+=mv;}if(regionalBadlands){W[12]+=W[15];W[15]=0;}double sum=0;for(double w:W)sum+=w;if(sum>0)for(auto&w:W)w/=sum;
  constexpr int species[17]={1,1,1,1,1,0,0,1,1,1,4,5,3,2,1,1,1};std::array<double,6>sw{};int best=0;double sand=0,snow=0,excluded=0;for(int b=0;b<17;b++){double v=W[b];if(v<=0)continue;if(v>W[best])best=b;s.treeD+=v*C.at("treeDensityByBiome")[b].get<double>();if(b==3||b==4||b==11)sand+=v;if(b==5)snow+=v;if(b==3||b==4||b==5)excluded+=v;sw[species[b]]+=v;}
  // A biome describes a region, not a 20-block lottery. Density still uses all
@@ -374,7 +399,7 @@ for(int gx=terrain_bounds::MinBlock/4608-1;gx<=terrain_bounds::MaxBlock/4608+1;+
  else if(s.soilSand>0)s.surf=7;
  if(s.treeK==5)s.treeD*=smooth(.55,.85,s.soilSand);
  else s.treeD*=1-smooth(.45,.85,s.soilSand);
-  if(s.stone>0){s.surf=0;if(snow>0||sand>0){double v=dith(matNoise);s.surf=v<snow?2:v<snow+sand?1:0;}if(s.treeD>0){double v=dith(treeNoise),cum=0;for(int k=0;k<6;k++){cum+=sw[k];if(v<cum){s.treeK=k;break;}}}s.biome=best;if(W[best]<.999999){double threshold=clamp(.5+1.2*biomeNoise.at(x/num(q,"biomeWavelength"),z/num(q,"biomeWavelength")),0,.999999),cum=0;for(int b=0;b<17;b++){cum+=W[b];if(threshold<cum){s.biome=b;break;}}}}
+  if(s.stone>0){s.surf=0;if(snow>0||sand>0){double v=dith(matNoise);s.surf=v<snow?2:v<snow+sand?1:0;}if(s.treeD>0){double v=dith(treeNoise),cum=0;for(int k=0;k<6;k++){cum+=sw[k];if(v<cum){s.treeK=k;break;}}}s.biome=best;if(!regionalClimateTransitions&&W[best]<.999999){double threshold=clamp(.5+1.2*biomeNoise.at(x/num(q,"biomeWavelength"),z/num(q,"biomeWavelength")),0,.999999),cum=0;for(int b=0;b<17;b++){cum+=W[b];if(threshold<cum){s.biome=b;break;}}}}
  s.rockCap=1-std::min(1.,excluded);s.treeD*=1-s.stone;s.giant=giantWeight(x,z,s);if(s.giant>0){s.treeD=s.treeD*(1-s.giant)+.003*s.giant;double v=dith(matNoise);if(v<s.giant){s.biome=17;s.treeK=0;s.surf=v<s.giant*.7?3:4;}}
  // A shallow forest bank keeps its soil; the submerged bed must not make
  // the adjacent one-block dry shoulder look like a bare mountain cliff.
@@ -471,7 +496,16 @@ for(int gx=terrain_bounds::MinBlock/4608-1;gx<=terrain_bounds::MaxBlock/4608+1;+
   }
   for(int y=next;y<=top;++y)col[y+64]=material(s,x,y,z);
  }
- uint8_t material(Surface const&s,int x,int y,int z){if(y<-64||y>=generatedMaxYExclusive)return 0;if(y<-60)return 1;if(connectedCaves&&y<=-57)return 2;if(int v=volcanicMaterial(s,x,y,z);v>=0)return uint8_t(v);if(s.waterfallCutLow>-32768&&y>=s.waterfallCutLow&&y<=s.waterfallCutHigh)return 0;if(s.seaCutLow>-32768&&y>=s.seaCutLow&&y<=s.seaCutHigh)return y<=seaLevelValue?8:0;if(s.riverCutLow>-32768&&y>=s.riverCutLow&&y<=s.riverCutHigh)return y<=s.riverCutWater?8:0;if(s.cliffLow>-32768&&y>=s.cliffLow&&y<=s.cliffHigh)return 0;if(y>s.height){if(s.lava>=y)return 43;int dy=y-s.height;if(s.drip&&dy<=s.drip)return dy==s.drip?31:dy==s.drip-1?30:dy==1?28:29;return s.water>-32768&&y<=s.water?((s.river>0?false:s.lake==1?s.lakeFrozen:float(s.T)<.22)&&y==s.water?9:8):0;}if(y<=s.scarpCaveCeiling&&y<=s.height-caveRoof&&isCave(x,y,z,s.height)){if(boundedAquifers&&waterEnabled)return caveWaterMaterial(s,y,caveLavaFloor(x,z));if(s.aquifer<0)return y<waterline?8:0;if(s.aquifer==1&&y<=waterline+4)return 2;return s.aquifer==2&&y<waterline?8:0;}if(s.waterfallRock&&y>=s.height-4)return s.river>0&&y==s.height?42:2;if(s.poolRim&&y>=s.height-2)return 2;if(int b=badlandsMaterial(s,x,y,z);b>=0)return uint8_t(b);if(s.mushroom&&y>=s.height-4)return y==s.height?168:3;if(y<s.height-4)return 2;if(s.biome==forest_capabilities::Mangrove&&y>=s.height-2&&!s.rock)return y==s.height?85:3;if(s.lava>=s.height&&s.lava>-32768)return 2;if(s.drip&&y==s.height)return 27;if(s.aridType&&y>=s.height-4)return y==s.height?s.aridTop:(s.aridType==3?48:(s.aridTop==2?2:(s.aridTop==3||s.aridTop==33)?3:(s.height-y<3?5:6)));if(glacierWetlands&&s.fluvialType&&s.iceGround>=0&&y>=s.height-3)return y==s.height?uint8_t(s.iceGround):2;if(s.fluvialType&&y>=s.height-3)return y==s.height?s.fluvialTop:(s.fluvialTop==5?5:3);if(s.surf==5){if(y<s.height-2)return 2;if(landformRefresh){double deposit=matNoise.at(x/22.,z/22.);return deposit>.12?42:(s.lake==1?5:20);}double pick=hash01(x,z,terrainSeed^9191^((y+64)*7381));return pick<.5?42:(s.lake==1?5:20);}if(s.surf==6)return oceanMaterial(s,x,y,z);if(s.surf==8)return riverMaterial(s,x,y,z);if(s.barren>0&&hash01(x,z,volcanicSeed^1409)<s.barren)return hash01(x,z,volcanicSeed^1407^((y+64)*7919))<.65?2:42;if(progressiveRiverBeds&&s.riverBedMaterial==5&&s.riverBankCut>0&&y>=s.height-2)return 5;if(!progressiveRiverBeds&&s.mainRiver>.4&&s.riverBar>.05&&s.riverBankCut>0&&y>=s.height-2&&(!alluvialBanks||(s.riverBankEdge<3&&s.height<=s.riverBankWater)))return 5;if(int desert=desertMaterial(s,x,y,z);desert>=0)return uint8_t(desert);if(s.iceGround>=0)return y==s.height?uint8_t(s.iceGround):(s.iceHabitat>=.10?2:3);if(s.rock)return 2;if(s.biome==forest_capabilities::Pale&&y==s.height&&s.water<s.height&&matNoise.at(x/29.,z/29.)>-.08)return forest_palette::PaleMoss;if(s.wetland>0&&s.surf!=5&&s.surf!=6&&s.surf!=8){double coverage=s.wetland*(s.water>=s.height?1.:.35+.65*s.wetlandMoisture);double patch=.48+.20*matNoise.at(x/18.,z/18.);if(coverage>patch)return y==s.height?85:3;}if(s.surf==7){
+ uint8_t material(Surface const&s,int x,int y,int z){if(y<-64||y>=generatedMaxYExclusive)return 0;if(y<-60)return 1;if(connectedCaves&&y<=-57)return 2;if(int v=volcanicMaterial(s,x,y,z);v>=0)return uint8_t(v);if(s.waterfallCutLow>-32768&&y>=s.waterfallCutLow&&y<=s.waterfallCutHigh){
+  if(s.waterfallIcicle&&glacialWaterClimate(s)&&y>s.waterfallCutHigh-s.waterfallIcicle)return 143;
+  return 0;
+ }if(s.seaCutLow>-32768&&y>=s.seaCutLow&&y<=s.seaCutHigh)return y<=seaLevelValue?8:0;if(s.riverCutLow>-32768&&y>=s.riverCutLow&&y<=s.riverCutHigh)return y<=s.riverCutWater?(profile.revision>=226&&glacialWaterClimate(s)?143:8):0;if(s.cliffLow>-32768&&y>=s.cliffLow&&y<=s.cliffHigh)return 0;if(y>s.height){if(s.lava>=y)return 43;int dy=y-s.height;if(s.drip&&dy<=s.drip)return dy==s.drip?31:dy==s.drip-1?30:dy==1?28:29;if(y>s.water)return 0;
+  if(profile.revision>=226&&(s.river>0||s.riverDeposit)&&glacialWaterClimate(s)){
+   if(s.waterfallToe!=-32768&&y>s.waterfallToe&&y<s.water-1-s.waterfallIcicle)return 0;
+   return y==s.water?9:143;
+  }
+  return !s.openLowlandLake&&(s.river>0?false:s.lake==1?s.lakeFrozen:float(s.T)<.22)&&y==s.water?9:8;
+ }if(y<=s.scarpCaveCeiling&&y<=s.height-caveRoof&&isCave(x,y,z,s.height)){if(boundedAquifers&&waterEnabled)return caveWaterMaterial(s,y,caveLavaFloor(x,z));if(s.aquifer<0)return y<waterline?8:0;if(s.aquifer==1&&y<=waterline+4)return 2;return s.aquifer==2&&y<waterline?8:0;}if(s.waterfallRock&&y>=s.height-4)return s.river>0&&y==s.height?42:2;if(s.poolRim&&y>=s.height-2)return 2;if(int b=badlandsMaterial(s,x,y,z);b>=0)return uint8_t(b);if(s.mushroom&&y>=s.height-4)return y==s.height?168:3;if(y<s.height-4)return 2;if(s.biome==forest_capabilities::Mangrove&&y>=s.height-2&&!s.rock)return y==s.height?85:3;if(s.lava>=s.height&&s.lava>-32768)return 2;if(s.drip&&y==s.height)return 27;if(s.aridType&&y>=s.height-4)return y==s.height?s.aridTop:(s.aridType==3?48:(s.aridTop==2?2:(s.aridTop==3||s.aridTop==33)?3:(s.height-y<3?5:6)));if(glacierWetlands&&s.fluvialType&&s.iceGround>=0&&y>=s.height-3)return y==s.height?uint8_t(s.iceGround):2;if(s.fluvialType&&y>=s.height-3)return y==s.height?s.fluvialTop:(s.fluvialTop==5?5:3);if(s.surf==5){if(y<s.height-2)return 2;if(landformRefresh){double deposit=matNoise.at(x/22.,z/22.);return deposit>.12?42:(s.lake==1?5:20);}double pick=hash01(x,z,terrainSeed^9191^((y+64)*7381));return pick<.5?42:(s.lake==1?5:20);}if(s.surf==6)return oceanMaterial(s,x,y,z);if(s.surf==8)return riverMaterial(s,x,y,z);if(s.barren>0&&hash01(x,z,volcanicSeed^1409)<s.barren)return hash01(x,z,volcanicSeed^1407^((y+64)*7919))<.65?2:42;if(progressiveRiverBeds&&s.riverBedMaterial==5&&s.riverBankCut>0&&y>=s.height-2)return 5;if(!progressiveRiverBeds&&s.mainRiver>.4&&s.riverBar>.05&&s.riverBankCut>0&&y>=s.height-2&&(!alluvialBanks||(s.riverBankEdge<3&&s.height<=s.riverBankWater)))return 5;if(int desert=desertMaterial(s,x,y,z);desert>=0)return uint8_t(desert);if(s.iceGround>=0)return y==s.height?uint8_t(s.iceGround):(s.iceHabitat>=.10?2:3);if(s.rock)return 2;if(s.biome==forest_capabilities::Pale&&y==s.height&&s.water<s.height&&matNoise.at(x/29.,z/29.)>-.08)return forest_palette::PaleMoss;if(s.wetland>0&&s.surf!=5&&s.surf!=6&&s.surf!=8){double coverage=s.wetland*(s.water>=s.height?1.:.35+.65*s.wetlandMoisture);double patch=.48+.20*matNoise.at(x/18.,z/18.);if(coverage>patch)return y==s.height?85:3;}if(s.surf==7){
   int depth=s.height-y;
   double grain=(hash01(x,z,terrainSeed^1229)-.5)*.05;
   double mix=s.soilSand+grain;

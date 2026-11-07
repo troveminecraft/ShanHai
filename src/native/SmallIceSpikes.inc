@@ -25,6 +25,7 @@ SmallIceDescriptor smallIceDescriptor(int gx,int gz,int X,int Z){return smallIce
  double rx=2.3+1.8*r(51517),rz=rx*(.55+.35*r(51519));std::array<double,5> vx{},vz{};
  for(int k=0;k<5;++k){double a=angle+6.283185307179586*k/5,j=.88+.12*r(51521+k);vx[k]=rx*std::cos(a)*j;vz[k]=rz*std::sin(a)*j;}
  for(int k=0;k<5;++k){int next=(k+1)%5;double dx=vx[next]-vx[k],dz=vz[next]-vz[k],len=std::hypot(dx,dz);d.nx[k]=dz/len;d.nz[k]=-dx/len;d.distance[k]=d.nx[k]*vx[k]+d.nz[k]*vz[k];}
+ if(profile.revision>=226&&field.waterCrossesIceSpire(X,Z,d.ax,d.az,rx,rz,d.nx,d.nz,d.distance))return d;
  d.valid=true;return d;
 });}
 KARMA_NOINLINE void smallIceSpikes(int x0,int z0,std::vector<uint16_t>&raw,std::array<Surface,256>const&surfaces){

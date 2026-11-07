@@ -609,10 +609,10 @@ bool supportedSnowVariation(LevelChunk&lc,Chunk const&c,int col,int j,int expect
  bool isSnow=actual.getTypeName()=="minecraft:snow_layer";
  if(j<1||!((wasSnow&&(isSnow||actual.getTypeName()=="minecraft:air"))||(expected==0&&isSnow)))return false;
  int biome=c.biomes[col];
- // Elevated recipes map snowy parent biomes to 29..57. Native weather also
- // changes snow resting on leaves; verify its support instead of treating a
- // valid canopy snow update as terrain corruption.
- if(biome!=5&&biome!=19&&biome!=24&&(biome<29||biome>=58))return false;
+ // Weather can change supported snow in the older snowy parents as well as
+ // the distinct cherry and high-peak climates stored by newer worlds.
+ if(biome!=5&&biome!=19&&biome!=24&&(biome<29||biome>=58)&&
+    biome!=forest_capabilities::SnowyCherry&&biome!=forest_capabilities::GlacialHighPeaks)return false;
  int under=0;column(c,col,[&](int y,int len,int b){if(j-1>=y&&j-1<y+len)under=b;});
  bool terrain=(under>=1&&under<=7)||under==9||under==20||under==23||under==27||under==33||under==42
      ||(under>=44&&under<=48)||under==80||under==85||(under>=94&&under<=99)||under==143||under==144

@@ -11,7 +11,7 @@ KARMA_NOINLINE void iceFeatures(int x0,int z0,std::vector<uint16_t>&raw,std::arr
  for(int z=0;z<16;++z)for(int x=0;x<16;++x){int i=z*16+x;auto const&s=surfaces[i];if(s.glacier<.12)continue;
   auto col=raw.data()+i*Height;int X=x0+x-32768,Z=z0+z-32768;
   if(refinedGlaciers&&!glacierEcologyEnabled)for(int y=std::max(-56,s.height-2);y<=std::min(Height-65,s.height+2);++y)if(col[y+64]==7||col[y+64]==23)col[y+64]=143;
-  if(s.water>s.height&&s.glacier>.35&&s.water<=s.height+80)col[s.water+64]=9;
+  if(!s.openLowlandLake&&s.water>s.height&&s.glacier>.35&&s.water<=s.height+80)col[s.water+64]=9;
   if(s.kind||s.river||s.lake||(finalTerrainOres?(s.iceGround!=143&&(gradualIceEcotone||s.superGlacier<.35)):s.glacier<.30))continue;
   int lo=std::max(-56,s.height-s.iceThickness+1);
   for(int y=lo;y<=s.height;++y){int b=col[y+64];if(b==0||b==8||b==43||b==1||(b>=100&&b<=115))continue;

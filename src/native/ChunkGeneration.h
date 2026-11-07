@@ -1,4 +1,5 @@
 #pragma once
+#include "ClimateBiome.h"
 #include "Noise.h"
 #include "Surface.h"
 #include "../SnowLayers.h"
@@ -69,7 +70,7 @@ public:
         for(int z=0;z<16;++z)for(int x=0;x<16;++x){
             auto began=Clock::now();auto s=sampler.surface(x0+x,z0+z);samples[z*16+x]=s;
             surfaceMs+=std::chrono::duration<double,std::milli>(Clock::now()-began).count();began=Clock::now();auto beforeNoise=noiseSamples;
-            encoded.push_back(uint8_t(sampler.elevationVariantsEnabled()&&s.snowCover>.70&&s.biome<29?29+s.biome:s.biome));
+            encoded.push_back(uint8_t(encodedClimateBiome(s,sampler.elevationVariantsEnabled())));
             int top=std::max({s.height+s.drip,s.water,s.lava});auto col=blocks.data()+(z*16+x)*height;
             std::fill(col,col+4,1);sampler.materialColumn(s,x0+x,z0+z,top,col);
             columnNoise+=noiseSamples-beforeNoise;columnMs+=std::chrono::duration<double,std::milli>(Clock::now()-began).count();

@@ -6,7 +6,7 @@
 #include "../../rules/GlacierCliffSkin.h"
 
 namespace nativegen::features {
-struct SnowOptions { bool elevated, glacierEcology, plantLayers; };
+struct SnowOptions { bool elevated, glacierEcology, plantLayers; bool glacialWaterways=false; };
 
 // Surface samples are read-only. Only the owned chunk's block buffer and
 // secondary plant layer may change; this pass cannot sample/generate neighbours.
@@ -15,9 +15,12 @@ inline void variantSnowCover(int x0,int z0,int height,SnowOptions options,Perlin
                              std::vector<terrain_snow::Plant>&plants){
     if(!options.elevated)return;
     for(int i=0;i<256;++i){auto const&s=surfaces[i];if(s.snowCover<=0)continue;
-        int x=x0+i%16,z=z0+i/16;double patch=.5+.45*noise.at(x/33.,z/33.);
+        int x=x0+i%16,z=z0+i/16;double patch=s.climateSnowThreshold>=0?s.climateSnowThreshold:.5+.45*noise.at(x/33.,z/33.);
         if(s.snowCover<patch)continue;auto col=raw.data()+i*height;
-        if(s.water>s.height&&s.water<height-65&&col[s.water+64]==8){
+        if(!s.openLowlandLake&&s.water>s.height&&s.water<height-65&&col[s.water+64]==8){
+            // A thin fringe may dust the banks without growing a floating
+            // cap above a liquid spill. Deep channel ice is laid by the field.
+            if(options.glacialWaterways&&(s.river>0||s.riverDeposit)&&s.glacierSnow>0&&!glacialWaterClimate(s))continue;
             col[s.water+64]=9;
             if(options.glacierEcology&&col[s.water+65]==86)col[s.water+65]=0;
             continue;

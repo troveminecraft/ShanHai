@@ -35,6 +35,11 @@ int main() {
         validatePaletteContract(commonCanopy);
         auto modernCanopy=forestTable(forest_capabilities::ModernCanopy,251,63);
         validatePaletteContract(modernCanopy);
+        auto climate=forestTable(forest_capabilities::ModernClimate,251,65);
+        validatePaletteContract(climate);
+        auto mislabeledClimate=climate;
+        mislabeledClimate["capabilityProfile"]=forest_capabilities::ModernCanopy;
+        reject(mislabeledClimate);
         for(auto oldProfile:{forest_capabilities::Common,forest_capabilities::Modern}){
             auto mislabeled=modernCanopy;
             mislabeled["capabilityProfile"]=oldProfile;

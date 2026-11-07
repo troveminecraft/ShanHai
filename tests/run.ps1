@@ -70,6 +70,8 @@ $cases = @(
     @{Name='sparse_recipe_geometry'; Args=@((Join-Path $output 'inputs/positive.json'))},
     @{Name='ore_exposure'; Args=@()},
     @{Name='cave_waterfalls'; Args=@()},
+    @{Name='glacial_waterways'; Args=@((Join-Path $output 'inputs/positive.json'))},
+    @{Name='structure_landscape_feedback'; Args=@()},
     @{Name='chunk_requests'; Args=@()},
     @{Name='structure_population_state'; Args=@()},
     @{Name='structure_vegetation_state'; Args=@((Join-Path $output 'inputs/positive.json'))},

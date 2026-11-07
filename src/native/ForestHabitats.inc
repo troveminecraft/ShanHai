@@ -3,9 +3,14 @@
 void forestHabitat(Surface& s,int x,int z){
  if(!forest_capabilities::enabled(forestProfile))return;
  if(s.mushroomZone||s.badlands||s.badlandsDesert||s.redSandCoast||s.desert>.05||s.aridType
-    ||s.volcanic>.01||s.barren>.01||s.stone>.01||s.giant>.01||s.glacier>.18||s.iceHabitat>=.60
+    ||s.volcanic>.01||s.barren>.01||s.stone>.01||s.giant>.01||s.glacier>(extendedClimateBiomes?.50:.18)||s.iceHabitat>=.60
     ||s.scarp>.05||s.cliffLow>-32768||s.fluvialType||s.riftWeight>.15)return;
  double t=ecologyTemperature(s),h=s.H;
+ if(extendedClimateBiomes&&s.glacier>.18){
+  if(!s.kind&&!s.lake&&!s.river&&s.water<s.height&&s.height>=seaLevelValue+8&&s.height<=340&&
+     cherryGroveAt(x,z).valid){s.biome=forest_capabilities::Cherry;s.treeD=.009;}
+  return;
+ }
  // New worlds use the existing enclosed basin water plane. Do not fill dry
  // land or carve a new lake, and do not mistake a rift's closedBasin for a basin.
  if(basinMangrovesEnabled()&&s.closedBasin&&s.basinWeight>.75

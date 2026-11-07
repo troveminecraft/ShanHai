@@ -920,7 +920,9 @@
     "pale_garden",
     "cherry_grove",
     "mangrove_swamp",
-    "dappled_forest"
+    "dappled_forest",
+    "ice_plains",
+    "ice_plains_spikes"
   ],
   "regionBlocks": 16,
   "maxCachedRegions": 0,

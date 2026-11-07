@@ -1,6 +1,6 @@
 #pragma once
 #include <cmath>
-#include "native/Surface.h"
+#include "native/ClimateBiome.h"
 #include <string>
 #include <string_view>
 #include <vector>
@@ -66,7 +66,9 @@ inline std::vector<Entry> const& entries() {
             {"super_glacier","Super Glacier","超级冰川","Extensive ice-covered terrain with large ice spires.","大片覆冰地形与大型冰刺。",-2},
             {"volcano","Volcano","火山","Volcanic slopes, craters and underground magma.","火山山坡、火山口与地下岩浆。",-3},
             {"rolling_plateau","Plateau","高原","Broad, gently rolling uplands.","宽阔、缓起伏的高海拔地区。",-4},
-            {"inland_basin","Inland Basin","内陆盆地","Broad inland depressions with low floors, rolling hills and valleys.","宽阔的封闭内陆洼地，低地中保留丘陵起伏与河谷。",-5}
+            {"inland_basin","Inland Basin","内陆盆地","Broad inland depressions with low floors, rolling hills and valleys.","宽阔的封闭内陆洼地，低地中保留丘陵起伏与河谷。",-5},
+            {"snowy_cherry_grove","Snowy Cherry Grove","覆雪樱花林","Cherry woodland with persistent snow in a cold upland or glacier fringe.","高地或冰川边缘的寒冷樱花树林，树冠和林地可积雪。",forest_capabilities::SnowyCherry},
+            {"glacial_high_peaks","Super-glacial High Peaks","冰川超高山脉","High mountain ridges enclosed by the super glacier.","超级冰川包围的高海拔冰封山脊。",forest_capabilities::GlacialHighPeaks}
         })out.push_back(std::move(e));
         return out;
     }();
@@ -91,7 +93,10 @@ inline bool matches(Entry const&e,nativegen::Surface const&s,bool elevation) {
     case -4:return s.upland>.55&&s.height>=150&&s.water<s.height&&s.volcanic<.1;
     case -5:return s.closedBasin&&s.basinWeight>.65&&s.height>=60;
     }
-    bool snow=elevation&&s.snowCover>.70&&s.biome<29;
+    if(e.biome==forest_capabilities::SnowyCherry||e.biome==forest_capabilities::GlacialHighPeaks)
+        return s.climateBiome==e.biome;
+    if(s.climateBiome==forest_capabilities::SnowyCherry)return false;
+    bool snow=elevation&&s.biome<29&&nativegen::encodedClimateBiome(s,true)==s.biome+29;
     if(e.snow!=snow)return false;
     if(e.biome==14&&elevation)return s.altitudeBand==2&&s.height>=300&&s.water<s.height;
     return s.biome==e.biome;

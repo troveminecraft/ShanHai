@@ -1,6 +1,6 @@
 // One coherent grove owns its central tree. Candidate footprints stay inside
 // their 1,024-block owner, avoiding neighbour-region planning dependencies.
-struct CherryGrove {bool valid=false;int x=0,z=0,ground=0,trunkRadius=0;double rx=0,rz=0,phase=0;};
+struct CherryGrove {bool valid=false;int x=0,z=0,ground=0,trunkRadius=0;double rx=0,rz=0,phase=0,coreSnow=0;};
 Cache<uint64_t,CherryGrove> cherryGroves{256};
 bool cherryGround(Surface const&s)const{
  double t=ecologyTemperature(s);
@@ -32,6 +32,13 @@ CherryGrove cherryGroveSite(int gx,int gz){return cherryGroves.get(key2(gx,gz),[
  for(int z=-int(a.rz*1.08);z<=a.rz*1.08;z+=32)for(int x=-int(a.rx*1.08);x<=a.rx*1.08;x+=32){
   if((x*x)/(a.rx*a.rx)+(z*z)/(a.rz*a.rz)>1.18)continue;
   if(!cherryGround(sample(a.x+x,a.z+z)))return CherryGrove{};
+ }
+ if(extendedClimateBiomes){
+  ensureStreamingIce(a.x,a.z);
+  auto ice=center;
+  glacierSkin(ice,a.x,a.z);
+  if(ice.superGlacier>.50)return CherryGrove{};
+  a.coreSnow=cherrySnowAtCenter(center,a.x,a.z);
  }
  a.ground=center.height;a.valid=true;return a;
 });}

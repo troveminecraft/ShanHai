@@ -1,4 +1,5 @@
 #pragma once
+#include "ForestBiomeIds.h"
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string_view>
@@ -9,16 +10,17 @@ inline constexpr std::string_view Common="bedrock-26.20-forests-v1";
 inline constexpr std::string_view Modern="bedrock-26.51-forests-v1";
 inline constexpr std::string_view CommonCanopy="bedrock-26.20-forests-v2";
 inline constexpr std::string_view ModernCanopy="bedrock-26.51-forests-v2";
+inline constexpr std::string_view ModernClimate="bedrock-26.51-forests-v3";
 inline Profile profile(nlohmann::json const& data) {
     auto name=data.value("capabilityProfile",std::string{});
     if(name.empty())return Profile::Legacy;
     if(name==Common||name==CommonCanopy)return Profile::Bedrock2620;
-    if(name==Modern||name==ModernCanopy)return Profile::Bedrock2651;
+    if(name==Modern||name==ModernCanopy||name==ModernClimate)return Profile::Bedrock2651;
     throw std::runtime_error("Unsupported forest capability profile: "+name);
 }
 inline Profile recipe(nlohmann::json const& data) {
     auto p=profile(data);int revision=data.at("config").value("forestEcologyRevision",0);
-    auto name=data.value("capabilityProfile",std::string{});bool canopy=name==CommonCanopy||name==ModernCanopy;
+    auto name=data.value("capabilityProfile",std::string{});bool canopy=name==CommonCanopy||name==ModernCanopy||name==ModernClimate;
     if((p==Profile::Legacy&&revision!=0)||(p!=Profile::Legacy&&(revision<1||revision>3||canopy!=(revision>=3))))
         throw std::runtime_error("Forest recipe and capability profile disagree");
     return p;
@@ -32,6 +34,4 @@ inline void requireMatch(nlohmann::json const& data,nlohmann::json const& metada
 }
 inline constexpr bool enabled(Profile p){return p!=Profile::Legacy;}
 inline constexpr bool dappled(Profile p){return p==Profile::Bedrock2651;}
-inline constexpr int Dark=58,Pale=59,Cherry=60,Mangrove=61,Dappled=62;
-inline constexpr bool biome(int id){return id>=Dark&&id<=Dappled;}
 }
