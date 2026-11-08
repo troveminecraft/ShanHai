@@ -1,12 +1,14 @@
-# mountains&seas · 山&海 0.4.15
+# mountains&seas · 山&海 0.4.16
 
-作者 **peakarma**。版本 **0.4.15** 适用于 Windows 26.51。山海存档中，输入 `/locate biome ` 后会列出当前地形配方支持的 `peakarma:` 群系。新世界使用地形配方 **2.226**。
+地狱和末地新生成的区块使用各自的原版地形和结构。已有存档可直接探索新区域。
+
+作者 **peakarma**。版本 **0.4.16** 适用于 Windows 26.51。山海存档中，输入 `/locate biome ` 后会列出当前地形配方支持的 `peakarma:` 群系。新世界使用地形配方 **2.226**。
 
 | Minecraft Windows | LeviLamina 客户端 | 安装包 |
 |---|---|---|
-| 1.26.51.01 | 26.51.9 | `mountains-and-seas-0.4.15-Windows-MC1.26.51.01.zip` |
+| 1.26.51.01 | 26.51.9 | `mountains-and-seas-0.4.16-Windows-MC1.26.51.01.zip` |
 
-本包不适用于 26.20，也不更新 BDS；26.20 保留独立的 0.4.0 包。
+Windows 1.26.20.04 使用该游戏版本专属的 0.4.16 安装包。
 
 需要 Windows x64 和支持 AVX2 的 CPU。保存并完全退出 Minecraft 后，在 LeviLauncher 对应实例导入匹配 ZIP 并启用 mountains&seas。运行依赖已包含在包内。旧模组文件夹备份到 `mods` 之外，保留配置和已有存档，避免同时启用两份模组。
 

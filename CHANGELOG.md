@@ -1,3 +1,7 @@
+## 0.4.16 — Unreleased
+
+In mountains&seas worlds, newly generated Nether and End chunks use their native terrain and structures. Each dimension uses its own generator settings. The fix applies to existing saves when exploring new chunks.
+
 ## 0.4.15 — Unreleased
 
 On Windows **1.26.51.01 / LeviLamina 26.51.9**, `/locate biome` suggestions in a mountains&seas world show the `peakarma:` biomes supported by that save's terrain recipe. Chat and Tab completion use the same list. Ordinary worlds use the game's biome list.
