@@ -32,6 +32,10 @@
 #include "FailureRecord.h"
 #include "ReleaseVersions.h"
 #include "HookTransaction.h"
+#include "DimensionFactoryBranch.h"
+#include "mc/world/level/DimensionManager.h"
+#include "mc/world/level/dimension/NetherDimension.h"
+#include "mc/world/level/dimension/end/TheEndDimension.h"
 #include "WorldBounds.h"
 #include "WorldGenerationMode.h"
 #include "TerrainCacheIdentity.h"
@@ -650,6 +654,7 @@ bool check(LevelChunk& lc){
  }
  return true;
 }
+#include "SecondaryDimensions.inc"
 #include "LocateBiomes.inc"
 #include "TestAssist.inc"
 void tick(Level& level){
@@ -687,6 +692,7 @@ bool Mod::load() {
         hooks.add<Generate>("terrain::Generate");
         hooks.add<GenerateVoid>("terrain::GenerateVoid");
         hooks.add<ObserveLoad>("terrain::ObserveLoad");
+        secondaryDimensionHooks(hooks);
         biomeLocateHooks(hooks);
         nativeTimingHooks(hooks);
         active = true;
@@ -742,6 +748,7 @@ bool Mod::disable(){
  stopPolarBearSpawning();
  if(testJoin)ll::event::EventBus::getInstance().removeListener(testJoin);if(testLeave)ll::event::EventBus::getInstance().removeListener(testLeave);
  requested=false;if(tickListener)ll::event::EventBus::getInstance().removeListener(tickListener);
+ secondaryDimensionUnhook();
  biomeLocateUnhook();
  worldSession->close(); // Drain admitted callbacks before releasing native view state.
  nativeTimingUnhook();active=false;glacierWeatherPlayers.clear();playerStreams.clear();streamingPolicy=nullptr;StreamPriority::unhook();view.reset();ObserveLoad::unhook();GenerateVoid::unhook();Generate::unhook();return true;

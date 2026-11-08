@@ -28,6 +28,11 @@ target("palette_aliases")
     add_files("palette_aliases.cpp")
 target_end()
 
+target("native_dimension_factories")
+    set_kind("binary")
+    add_files("native_dimension_factories.cpp")
+target_end()
+
 target("biome_catalog")
     set_kind("binary")
     add_files("biome_catalog.cpp")

@@ -91,9 +91,11 @@ void clientHooks(terrain_runtime::HookTransaction& hooks) {
     hooks.add<GenerateVoid>("terrain::GenerateVoid");
     hooks.add<ObserveLoad>("terrain::ObserveLoad");
     hooks.add<StreamPriority>("terrain::StreamPriority");
+    secondaryDimensionHooks(hooks);
     biomeLocateHooks(hooks);
 }
 void clientUnhook() {
+    secondaryDimensionUnhook();
     biomeLocateUnhook();
     nativeTimingUnhook();
     Generate::unhook(); GenerateVoid::unhook(); ObserveLoad::unhook(); StreamPriority::unhook();

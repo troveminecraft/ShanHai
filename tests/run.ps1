@@ -29,6 +29,7 @@ try {
 } finally { Pop-Location }
 $bin = Join-Path $build 'windows/x64/release'
 $cases = @(
+    @{Name='native_dimension_factories'; Args=@()},
     @{Name='biome_catalog'; Args=@()},
     @{Name='locate_biome_suggestions'; Args=@()},
     @{Name='world_startup'; Args=@()},
