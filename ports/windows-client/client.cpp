@@ -149,7 +149,7 @@ void bindWorld(Level &level, std::string const &name, LevelSettings const &setti
     terrain::clientPrepare(level, root, name, seed, marker);
     lab::clientPrepare(root, name, marker.at("worldName").get<std::string>());
     terrain::clientActivate();
-    lab::clientActivate();
+    lab::clientActivate(level);
     sessionTicks = 0;
     tickErrors = 0;
     terrain::log().info("Karma client ready: seed={} kernel={} bounds={}", seed, NativeRuntime::KernelVersion,

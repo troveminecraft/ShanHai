@@ -23,11 +23,9 @@ LL_TYPE_INSTANCE_HOOK(ModernGround,ll::memory::HookPriority::Normal,br::worldgen
  if(auto* terrain=PlanningHeights::adaptedField())return terrain->surface(x+32768,z+32768).height+1;
  return origin(x,z,type);
 }
-std::unique_ptr<StructureStart> createModern(Dimension& d,int type,ChunkPos cp){
- auto& pools=bedrock_compat::level(d).getJigsawStructureRegistry();auto name=type==10?"minecraft:trail_ruins":"minecraft:trial_chambers";
- auto def=pools.mStructureRegistry->get(name);if(!def)def=pools.mStructureRegistry->get(type==10?"trail_ruins":"trial_chambers");if(!def)throw std::runtime_error("Modern native structure definition missing");
- auto s=planningTerrain.field()->surface(cp.x*16+32768,cp.z*16+32768);auto biome=d.getBiomeRegistry().lookupByName(type==10?"minecraft:jungle":"minecraft:plains");if(!biome)throw std::runtime_error("Modern biome missing");FixedBiomeSource bs(*biome);
- br::worldgen::ChunkAccessor access(d,bs);
+template<class Generate>
+auto withModernContext(JigsawStructureRegistry const& pools, int64_t seed, ChunkPos cp,
+                       br::worldgen::ChunkAccessor& access, Generate generate) {
  // SDK omits the native context constructor. Own the documented member types
  // and check the complete layout rather than inventing raw field offsets.
  struct ContextStorage {JigsawStructureRegistry const& pools;decltype(br::worldgen::GenerationContext::mRandom) random;int64_t seed;ChunkPos cp;br::worldgen::ChunkAccessor& accessor;};
@@ -36,11 +34,18 @@ std::unique_ptr<StructureStart> createModern(Dimension& d,int type,ChunkPos cp){
  #ifdef SHANHAI_MC_26_51
  // Value initialization constructs the SDK variant's SimpleRandom alternative.
  // Native setLargeFeatureSeed supplies its seed before the first random read.
- ContextStorage storage{pools,{},int64_t(structureSeed(d)),cp,access};
+ ContextStorage storage{pools,{},seed,cp,access};
 #else
- ContextStorage storage{pools,br::worldgen::WorldGenRandom::create(structureSeed(d)),int64_t(structureSeed(d)),cp,access};
+ ContextStorage storage{pools,br::worldgen::WorldGenRandom::create(seed),seed,cp,access};
 #endif
  storage.random->setLargeFeatureSeed(storage.seed,cp.x,cp.z);
- auto instance=def->generate(reinterpret_cast<br::worldgen::GenerationContext&>(storage));if(!instance||!modernValid(*instance))return {};
+ return generate(reinterpret_cast<br::worldgen::GenerationContext&>(storage));
+}
+std::unique_ptr<StructureStart> createModern(Dimension& d,int type,ChunkPos cp){
+ auto& pools=bedrock_compat::level(d).getJigsawStructureRegistry();auto name=type==10?"minecraft:trail_ruins":"minecraft:trial_chambers";
+ auto def=pools.mStructureRegistry->get(name);if(!def)def=pools.mStructureRegistry->get(type==10?"trail_ruins":"trial_chambers");if(!def)throw std::runtime_error("Modern native structure definition missing");
+ auto s=planningTerrain.field()->surface(cp.x*16+32768,cp.z*16+32768);auto biome=d.getBiomeRegistry().lookupByName(type==10?"minecraft:jungle":"minecraft:plains");if(!biome)throw std::runtime_error("Modern biome missing");FixedBiomeSource bs(*biome);
+ br::worldgen::ChunkAccessor access(d,bs);
+ auto instance=withModernContext(pools,structureSeed(d),cp,access,[&](auto& ctx){return def->generate(ctx);});if(!instance||!modernValid(*instance))return {};
  return std::make_unique<ModernStart>(std::move(instance),std::move(def),name,cp);
 }

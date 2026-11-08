@@ -536,6 +536,7 @@ LL_TYPE_INSTANCE_HOOK(DecorationTask, ll::memory::HookPriority::Normal, ChunkSou
     origin(owner, view);
 }
 #endif
+#include "AddonBuildings.inc"
 bool runAutomaticStage(Level &level, ChunkViewSource &view) {
     auto work=structureTasks.enter();
     ++stageCalls;
@@ -774,6 +775,17 @@ bool runAutomaticStage(Level &level, ChunkViewSource &view) {
     }
     return true;
 }
+bool runWorldDecoration(Level& level,ChunkViewSource& view) {
+    if (automaticStructures && !runAutomaticStage(level,view)) return false;
+    try {
+        return addon_buildings::run(level,view);
+    } catch (std::exception const& error) {
+        ++stageErrors;
+        auto p=bedrock_compat::position(DecorationTaskContext::ownerFor(view));
+        reportStructureFailure("add-on decoration",error,std::array<int,2>{p.x,p.z});
+        return false;
+    }
+}
 bool decorationGeneratorMatches(void const *generator, ChunkViewSource const &view) {
     // Void's true-return stub can also be its structure-phase method. Require
     // the exact task/view and decoration phase, without dereferencing this.
@@ -781,14 +793,17 @@ bool decorationGeneratorMatches(void const *generator, ChunkViewSource const &vi
     if (!owner || bedrock_compat::loadState(*owner).load()!=ChunkState::DecorationPostProcessing)
         return false;
     auto &dimension=bedrock_compat::dimension(*owner);
+#ifdef KARMA_CLIENT
+    if (addon_buildings::boundLevel.load(std::memory_order_acquire)!=&bedrock_compat::level(dimension)) return false;
+#endif
     return static_cast<int>(dimension.getDimensionId())==0 &&
            bedrock_compat::levelName(bedrock_compat::level(dimension).getLevelData())==activeWorld &&
            bedrock_compat::generator(dimension)==generator;
 }
 LL_TYPE_INSTANCE_HOOK(AutoStage, ll::memory::HookPriority::Normal, WorldGenerator,
                       ll::memory::unchecked(&FlatWorldGenerator::$decorationPostProcessChunk), bool, ChunkViewSource &view) {
-    return worldgen_rules::afterStructureDecoration(automaticStructures && decorationGeneratorMatches(this,view),
-        structureStageFailed, [&] { return origin(view); }, [&] { return runAutomaticStage(*mLevel, view); });
+    return worldgen_rules::afterStructureDecoration(decorationGeneratorMatches(this,view),
+        structureStageFailed, [&] { return origin(view); }, [&] { return runWorldDecoration(*mLevel,view); });
 }
 std::optional<bool> locateNativeStructure(Dimension &d, HashedString type, BlockPos const &from,
                                           BlockPos &result, bool fresh, std::optional<HashedString> tag) {

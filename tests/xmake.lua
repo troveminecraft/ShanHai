@@ -28,6 +28,12 @@ target("palette_aliases")
     add_files("palette_aliases.cpp")
 target_end()
 
+target("addon_building_catalog")
+    set_kind("binary")
+    add_packages("nlohmann_json")
+    add_files("addon_building_catalog.cpp")
+target_end()
+
 target("native_dimension_factories")
     set_kind("binary")
     add_files("native_dimension_factories.cpp")

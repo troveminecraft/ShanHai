@@ -9,8 +9,8 @@ using VoidDecorationFunction=bool(*)(WorldGenerator*,ChunkViewSource&);
 using VoidHeightFunction=void(*)(WorldGenerator*,BlockVolume&,ChunkPos const&,std::vector<short>*,bool);
 bool voidDecorationDispatch(WorldGenerator *generator,ChunkViewSource &view) {
     auto origin=reinterpret_cast<VoidDecorationFunction>(voidGeneratorOriginal[0]);
-    return worldgen_rules::afterStructureDecoration(automaticStructures && decorationGeneratorMatches(generator,view),
-        structureStageFailed,[&]{return origin(generator,view);},[&]{return runAutomaticStage(*generator->mLevel,view);});
+    return worldgen_rules::afterStructureDecoration(decorationGeneratorMatches(generator,view),
+        structureStageFailed,[&]{return origin(generator,view);},[&]{return runWorldDecoration(*generator->mLevel,view);});
 }
 void voidHeightDispatch(WorldGenerator *generator,BlockVolume &volume,ChunkPos const &cp,std::vector<short> *heights,bool flag) {
 #ifdef SHANHAI_MC_26_51

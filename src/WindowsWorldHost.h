@@ -25,7 +25,7 @@ nlohmann::json clientStatus();
 namespace lab {
 void clientPrepare(std::filesystem::path const& root, std::string const& name,
                    std::string const& identity);
-void clientActivate();
+void clientActivate(Level& level);
 void clientRelease(Level& level);
 void clientWarmTemplates(Level& level);
 void clientTick(Level& level);

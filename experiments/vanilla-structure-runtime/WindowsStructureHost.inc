@@ -12,7 +12,7 @@ void clientPrepare(std::filesystem::path const& root, std::string const& name, s
     std::lock_guard lock(stageMutex);
     initializeSmallHistory(); initializeFossilJournal(); initializeEntityLedger();
 }
-void clientActivate() {
+void clientActivate(Level& level) {
     stageCalls = 0; stageErrors = 0; structureStageFailed = false;
     structureVegetation.metrics.reset(); prefillLogRows=0; storageLogRows=0;
     savedStructureSkips=0; structurePlansRetired=0; structureCollections=0;
@@ -20,9 +20,12 @@ void clientActivate() {
     stageMutex.clearSlowSites();
     stageMutex.acquisitions=0; stageMutex.waitNanos=0; stageMutex.holdNanos=0;
     automaticStructures = true; smallFeaturesEnabled = true;
+    addon_buildings::boundLevel.store(&level,std::memory_order_release);
 }
 void clientRelease(Level& level) {
+    addon_buildings::boundLevel.store(nullptr,std::memory_order_release);
     structureTasks.closeAndWait();
+    addon_buildings::reset();
     automaticStructures = false;
     smallFeaturesEnabled = false;
     atlasCatalog.active = false;

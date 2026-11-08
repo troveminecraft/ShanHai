@@ -1,3 +1,7 @@
+## 0.4.17 — Unreleased
+
+New Overworld chunks support active behavior packs that place building templates through decoration feature rules or jigsaw structure sets. Buildings use the pack's biome conditions and placement settings. Enable the behavior pack on the world and explore new terrain.
+
 ## 0.4.16 — Unreleased
 
 In mountains&seas worlds, newly generated Nether and End chunks use their native terrain and structures. Each dimension uses its own generator settings. The fix applies to existing saves when exploring new chunks.

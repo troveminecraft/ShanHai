@@ -2,6 +2,7 @@
 #include "SeededColumnCache.h"
 #include "DeferredDiagnosticLog.h"
 #include "BedrockStructure.h"
+#include "AddonBuildingHeaders.h"
 #include "BedrockAccess.h"
 #include "rules/StructureReservations.h"
 #include "rules/StructureReservationCache.h"
@@ -1843,7 +1844,11 @@ class Mod {
             return false;
         }
 #endif
+#ifdef KARMA_CLIENT
+        addon_buildings::boundLevel.store(nullptr,std::memory_order_release);
+#endif
         structureTasks.closeAndWait();
+        addon_buildings::reset();
 #ifndef KARMA_CLIENT
         stopStructureTest();
 #endif
