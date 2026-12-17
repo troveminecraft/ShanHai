@@ -7,7 +7,7 @@
 | 1.26.51.01 | 26.51.9 | `mountains-and-seas-0.4.0-Windows-MC1.26.51.01.zip` |
 | 1.26.20.04 | 26.20.7 | `mountains-and-seas-0.4.0-Windows-MC1.26.20.04.zip` |
 
-需要 Windows x64 和支持 AVX2 的 CPU。保存并完全退出 Minecraft 后，在 LeviLauncher 对应实例导入匹配 ZIP 并启用 mountains&seas。运行依赖已包含在包内。旧模组文件夹备份到 `mods` 之外，保留配置和已有存档，避免同时启用两份模组。
+需要 Windows x64 和支持 AVX2 的 CPU。保存并完全退出 Minecraft 后，在 LeviLauncher 对应实例导入匹配 ZIP 并启用 **mountains-seas**。运行依赖已包含在包内。从旧版升级时，把旧的 `mods/mountains&seas`（或更早的 `mods/karma-worldgen-client`）备份到 `mods` 之外，导入后将 `client-config.json` 和 `seed-cache` 复制到 `mods/mountains-seas`，避免同时启用两份模组。
 
 创建普通世界以启用模组地形。海平面为 Y100，建造范围为 Y-64..511。旧世界保持保存的配方及方块，新配方的盆地、樱花树等内容不会自动覆盖旧世界。26.51 专属森林世界不能在 26.20 打开。
 

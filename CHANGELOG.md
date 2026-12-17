@@ -1,3 +1,9 @@
+## 0.4.0 packaging revision — 2026-12-18
+
+Repackaged the 0.4.0 Windows archives for LeviLauncher **1.2.0-beta.7** without changing the DLL or kernel/runtime file bytes. LeviLauncher's content-package import now requires a mod-manifest name made of letters, digits, `.`, `_` and `-`; `&` is rejected. The mod name, archive root, lip placement source and install folder are now `mountains-seas` (the displayed brand remains 山&海 / mountains&seas). The manifest also conflicts with the old `mountains&seas` and `karma-worldgen-client` names. Exit Minecraft, move the old `mods/mountains&seas` folder outside `mods`, import the new archive, and copy `client-config.json` and `seed-cache` into `mods/mountains-seas`.
+
+Also corrected the format-3 `tooth.json` variant label from `client-26.20` to `client_26_20` and pointed both variants at the published game-labelled release archives. World saves and their terrain recipes are unchanged.
+
 ## 0.4.0 — 2026-11-04
 
 The latest changes target Windows **1.26.51.01 / LL 26.51.9**, kernel **2.225**. The retained Windows 26.20 package remains kernel 2.219; BDS is unchanged by this revision.

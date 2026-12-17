@@ -40,8 +40,8 @@
 
 | Minecraft for Windows | LeviLamina 客户端 | 安装包 |
 |---|---|---|
-| 1.26.51.01 | 26.51.9 | `ShanHai-Windows-0.4.0.zip` |
-| 1.26.20.04 | 26.20.7 | `ShanHai-Windows-26.20-0.4.0.zip` |
+| 1.26.51.01 | 26.51.9 | `mountains-and-seas-0.4.0-Windows-MC1.26.51.01.zip` |
+| 1.26.20.04 | 26.20.7 | `mountains-and-seas-0.4.0-Windows-MC1.26.20.04.zip` |
 
 
 支持 **Minecraft for Windows 1.26.51.01 / LeviLamina 26.51.9** 与 **1.26.20.04 / LeviLamina 26.20.7** 两套客户端组合，需要支持 AVX2 的 Windows x64 电脑。可通过 LeviLauncher 管理游戏实例和模组。
@@ -52,7 +52,7 @@
 
 请下载 Releases 中的安装包，GitHub 自动生成的 **Source code** 是源码。安装包已带齐运行依赖，无需另装 Python 或 Node.js，也不要只复制 DLL。
 
-模组管理中的名称为 **mountains&seas**，作者为 **peakarma**。从旧名称升级时，先备份并将 `karma-worldgen-client` 文件夹移出 `mods`，再导入新包；不要同时启用两个条目。
+模组管理中的名称为 **mountains-seas**，作者为 **peakarma**。LeviLauncher 1.2.0-beta.7 起，模组清单的 `name` 不允许 `&`，因此安装目录改为 `mods/mountains-seas`。从旧版升级时，先完全退出 Minecraft，把旧的 `mods/mountains&seas`（更早的 `mods/karma-worldgen-client`）文件夹备份并移出 `mods`，再导入新包；把旧目录的 `client-config.json` 和 `seed-cache` 复制到新目录。不要同时启用两个条目。
 
 本次更新见 [更新记录](CHANGELOG.md)，生成和存档机制见 [说明](docs/RUNTIME.md)。
 

@@ -25,20 +25,20 @@
         {
           "type": "zip",
           "urls": [
-            "https://{{tooth}}/releases/download/v{{version}}/ShanHai-Windows-{{version}}.zip"
+            "https://{{tooth}}/releases/download/v{{version}}/mountains-and-seas-{{version}}-Windows-MC1.26.51.01.zip"
           ],
           "placements": [
             {
               "type": "dir",
-              "src": "mountains&seas/",
-              "dest": "mods/mountains&seas/"
+              "src": "mountains-seas/",
+              "dest": "mods/mountains-seas/"
             }
           ]
         }
       ],
       "preserve_files": [
-        "mods/mountains&seas/client-config.json",
-        "mods/mountains&seas/seed-cache/**"
+        "mods/mountains-seas/client-config.json",
+        "mods/mountains-seas/seed-cache/**"
       ],
       "remove_files": [],
       "scripts": {
@@ -53,7 +53,7 @@
       }
     },
     {
-      "label": "client-26.20",
+      "label": "client_26_20",
       "platform": "win-x64",
       "dependencies": {
         "github.com/LiteLDev/LeviLamina#client": "26.20.7"
@@ -62,20 +62,20 @@
         {
           "type": "zip",
           "urls": [
-            "https://{{tooth}}/releases/download/v{{version}}/ShanHai-Windows-26.20-{{version}}.zip"
+            "https://{{tooth}}/releases/download/v{{version}}/mountains-and-seas-{{version}}-Windows-MC1.26.20.04.zip"
           ],
           "placements": [
             {
               "type": "dir",
-              "src": "mountains&seas/",
-              "dest": "mods/mountains&seas/"
+              "src": "mountains-seas/",
+              "dest": "mods/mountains-seas/"
             }
           ]
         }
       ],
       "preserve_files": [
-        "mods/mountains&seas/client-config.json",
-        "mods/mountains&seas/seed-cache/**"
+        "mods/mountains-seas/client-config.json",
+        "mods/mountains-seas/seed-cache/**"
       ],
       "remove_files": [],
       "scripts": {

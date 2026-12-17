@@ -1,5 +1,5 @@
 {
-  "name": "mountains&seas",
+  "name": "mountains-seas",
   "entry": "karma-worldgen-client.dll",
   "version": "0.4.0",
   "type": "native",
@@ -9,6 +9,9 @@
   "conflicts": [
     {
       "name": "karma-worldgen-client"
+    },
+    {
+      "name": "mountains&seas"
     }
   ]
 }

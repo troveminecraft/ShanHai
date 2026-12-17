@@ -1,11 +1,16 @@
 """Package the Windows client and its verified, self-contained seed runtime."""
-import argparse,hashlib,json,zipfile,sys
+import argparse,hashlib,json,re,zipfile,sys
 from pathlib import Path
 P=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(P/'tools'))
 from check_release_text import check as check_release_text
 
 GAME_BUILDS={'26.20':'1.26.20.04','26.51':'1.26.51.01'}
+MOD_NAME=re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
+
+def valid_mod_name(name):
+    """LeviLauncher content-package names must also be valid mod names."""
+    return isinstance(name,str) and MOD_NAME.fullmatch(name) is not None
 
 def asset_name(version,game_line):
     return f'mountains-and-seas-{version}-Windows-MC{GAME_BUILDS[game_line]}.zip'
@@ -22,8 +27,8 @@ def package(runtime,output,binary=None):
     with zipfile.ZipFile(output,'x',zipfile.ZIP_DEFLATED) as archive:
         manifest=json.loads((P/'ports/windows-client/manifest.json').read_bytes())
         name=manifest['name']
-        if not name or name in ('.','..') or any(c in name for c in '/\\:'):
-            raise ValueError('Invalid mod directory name')
+        if not valid_mod_name(name):
+            raise ValueError(f'Invalid mod directory name: {name!r}')
         root=name+'/'
         for name in ('karma-worldgen-client.dll','manifest.json'):
             source=P/'ports/windows-client'/('build/windows/x64/release/'+name if name.endswith('.dll') else name)

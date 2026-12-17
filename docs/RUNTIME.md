@@ -184,7 +184,7 @@ After native initialization, the client compares LevelData with the validated Le
 
 `tests/native_seed_26_51.py IMAGE` replays the real native key initializer, property lookup and seed getters with synthetic map nodes. Only virtual level dispatch and byte comparison are stubbed. It reproduces the old lookup failure and checks override precedence and signed-boundary bit patterns without starting Minecraft. `bedrock-seed-test` in the client xmake project tests the production adapter with SDK seed types; `world_startup` checks seed mismatch rejection. These are offline tests, not world-entry acceptance.
 
-The launcher reads the displayed name from `manifest.name`, and LL requires it to match the folder. The ZIP and lip placement therefore use `mountains&seas/`; the entry DLL remains `karma-worldgen-client.dll`. Old configuration and seed caches can be copied into that folder after removing the old active entry. The manifest declares the old entry as a conflict to prevent loading both together.
+The launcher reads the mod name from `manifest.name`, and LL requires it to match the install folder. LeviLauncher 1.2.0-beta.7 also requires a valid mod name: letters, digits, `.`, `_` and `-`, starting with a letter or digit. The ZIP root, lip placement and install folder therefore use `mountains-seas/`; the entry DLL remains `karma-worldgen-client.dll`. Old configuration and seed caches can be copied into that folder after removing the old active entry. The manifest declares both the old `karma-worldgen-client` and `mountains&seas` names as conflicts to prevent loading them together.
 
 
 ## 0.3.11 terrain parameter snapshot

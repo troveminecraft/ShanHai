@@ -14,8 +14,8 @@ mountains&seas is an Overworld terrain generation mod for Minecraft Bedrock on W
 
 | Minecraft for Windows | LeviLamina client | Package |
 |---|---|---|
-| 1.26.51.01 | 26.51.9 | `ShanHai-Windows-0.4.0.zip` |
-| 1.26.20.04 | 26.20.7 | `ShanHai-Windows-26.20-0.4.0.zip` |
+| 1.26.51.01 | 26.51.9 | `mountains-and-seas-0.4.0-Windows-MC1.26.51.01.zip` |
+| 1.26.20.04 | 26.20.7 | `mountains-and-seas-0.4.0-Windows-MC1.26.20.04.zip` |
 
 Windows x64 and an AVX2-capable CPU. Select the package matching your game version.
 
@@ -25,7 +25,7 @@ Windows x64 and an AVX2-capable CPU. Select the package matching your game versi
 2. Save and fully close Minecraft. Import the ZIP into the matching instance through LeviLauncher’s mod manager.
 3. Enable the mod and create a new **normal** world with your chosen seed. Do not select a flat world.
 
-Use the release ZIP, rather than GitHub’s automatically generated source archive. Python and Node.js runtime dependencies are included; copying only the DLL is insufficient. The launcher entry is **mountains&seas**, by **peakarma**. For upgrades from the old entry, follow the migration steps below.
+Use the release ZIP, rather than GitHub’s automatically generated source archive. Python and Node.js runtime dependencies are included; copying only the DLL is insufficient. The launcher entry is **mountains-seas**, by **peakarma**. LeviLauncher 1.2.0-beta.7 requires a mod manifest name to start with a letter or digit and contain only letters, digits, `.`, `_` or `-`; `&` is not allowed. The install directory is therefore `mods/mountains-seas`. For upgrades, fully exit Minecraft, back up and move the old `mods/mountains&seas` (or older `mods/karma-worldgen-client`) folder outside `mods`, import the new ZIP, then copy `client-config.json` and `seed-cache` from the backup into the new folder. Do not enable both entries.
 
 ## Version 0.4.0
 
