@@ -64,6 +64,22 @@ def check(world):
                 world=str(world),kernel=marker['kernel'],profileSha256=digest,
                 buildMaxYExclusive=build_max,generatedMaxYExclusive=generated_max)
 
+def check_installation(mod):
+    mod=Path(mod)
+    if not (mod/'manifest.json').is_file() or (mod/'manifest.json.close').exists():
+        raise ValueError('Mod disabled or missing. Do not open this save.')
+    manifest=json.loads((mod/'manifest.json').read_bytes())
+    if manifest.get('name')!='mountains-seas' or manifest.get('entry')!='karma-worldgen-client.dll' or not (mod/'karma-worldgen-client.dll').is_file():
+        raise ValueError('Incomplete mountains&seas installation')
+    target=json.loads((mod/'runtime/game-target.json').read_bytes())
+    if target.get('gameLine')!='26.60' or mod.resolve().parent.parent.name!='1.26.60.05':
+        raise ValueError('Cannot confirm the matching 26.60 instance')
+    return dict(version=manifest['version'], gameLine=target['gameLine'], loadedInGame='unknown')
+
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('world',type=Path);a=p.parse_args()
-    print(json.dumps(check(a.world),ensure_ascii=False,indent=2))
+    p=argparse.ArgumentParser();p.add_argument('world',type=Path);p.add_argument('--installation',type=Path);a=p.parse_args()
+    try:
+        info=check_installation(a.installation) if a.installation else {}
+        print(json.dumps({**info,**check(a.world)},ensure_ascii=False,indent=2))
+    except Exception as error:
+        sys.exit('STOP. Do not open this save. '+str(error))

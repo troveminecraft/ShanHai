@@ -478,3 +478,11 @@ target("regional_dependencies")
     add_packages("nlohmann_json")
     add_files("regional_dependencies.cpp")
 target_end()
+
+for _, name in ipairs({"loading_panorama", "village_ground_regression", "village_surface_execution"}) do
+    target(name)
+        set_kind("binary")
+        add_packages("nlohmann_json")
+        add_files(name .. ".cpp")
+    target_end()
+end

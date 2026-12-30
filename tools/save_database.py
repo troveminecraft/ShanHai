@@ -1,0 +1,180 @@
+"""Offline inspection of 26.60 Overworld records. Only open disposable DB copies."""
+from contextlib import contextmanager
+import ctypes
+import hashlib
+import json
+import math
+import re
+import struct
+
+CHUNK = struct.Struct('<ii')
+EMPTY_BIOMES = bytes.fromhex('0100000000') + b'\xff'*35
+FINAL = b'\x02\x00\x00\x00'
+# Exact key set seen in an empty saved 26.60 void column.
+EMPTY_KEYS = {43, 44, 54, 63, 64, 65}
+
+
+@contextmanager
+def database(folder):
+    from amulet.leveldb import LevelDB
+    path = str(folder.resolve())
+    drive = None
+    if not path.isascii():
+        # The native path converter needs an absolute ASCII path.
+        kernel = ctypes.windll.kernel32
+        mask = kernel.GetLogicalDrives()
+        drive = next(chr(i)+':' for i in range(90, 67, -1) if not mask & (1 << (i-65)))
+        if not kernel.DefineDosDeviceW(8, drive, str(folder.parent.resolve())):
+            raise OSError('No ASCII scratch path')
+        path = drive + '/' + folder.name
+    try:
+        db = LevelDB(path, False)
+        try:
+            yield db
+        finally:
+            db.close()
+    finally:
+        if drive:
+            kernel.DefineDosDeviceW(14, drive, str(folder.parent.resolve()))
+
+
+def fingerprint(db, exclude=()):
+    digest = hashlib.sha256()
+    for k, v in db.items():
+        if k not in exclude:
+            digest.update(struct.pack('<II', len(k), len(v)))
+            digest.update(k)
+            digest.update(v)
+    return digest.hexdigest()
+
+
+def entity_areas(db, world):
+    # Keep the native digp index and actual positions independent. A stale
+    # entity index must never be the sole basis for declaring a chunk empty.
+    protected = set()
+    unknown = False
+    for key, val in db.iterate(b'digp', b'digq'):
+        if len(key) == 12 and val:
+            protected.add(CHUNK.unpack(key[4:]))
+    for start, end in [(b'actorprefix', b'actorprefiy'), (b'~local_player', b'~local_playes'),
+                       (b'player_', b'player' + bytes([96]))]:
+        for key, val in db.iterate(start, end):
+            if not val:
+                continue
+            found = False
+            for m in re.finditer(re.escape(b'\x09\x03\x00Pos\x05\x03\x00\x00\x00'), val):
+                x, _, z = struct.unpack_from('<fff', val, m.end())
+                protected.add((math.floor(x/16), math.floor(z/16)))
+                found = True
+            unknown |= not found
+    for k,v in db.iterate(b'VILLAGE_Overworld_', b'VILLAGE_Overworld' + bytes([96])):
+        if k.endswith(b'INFO'):
+            coords = {}
+            for label in ('X0','X1','Z0','Z1'):
+                off = v.find(b'\x03\x02\x00'+label.encode())
+                if off >= 0:
+                    coords[label] = struct.unpack_from('<i',v,off+5)[0]//16
+            if len(coords)!=4 or not (0<=coords['X1']-coords['X0']<=128 and 0<=coords['Z1']-coords['Z0']<=128):
+                unknown=True
+                continue
+            for x in range(coords['X0'],coords['X1']+1):
+                for z in range(coords['Z0'],coords['Z1']+1):
+                    protected.add((x,z))
+    entities = world/'karma-native-entities.json'
+    if entities.exists():
+        doc = json.loads(entities.read_bytes())
+        for group in ('entries','structureEntries','deferredStructureJobs'):
+            for key in doc.get(group,{}):
+                coords = re.findall(r'(-?\d+),(-?\d+)', key)
+                if not coords:
+                    unknown = True
+                protected.update((int(x),int(z)) for x,z in coords)
+    plans=world/'karma-structure-plans'
+    for plan in plans.rglob('*.json*'):
+        if not plan.is_file():
+            continue
+        x0,_,z0,x1,_,z1=json.loads(plan.read_bytes())['bounds']
+        if not (0<=x1-x0<=2048 and 0<=z1-z0<=2048):
+            unknown=True
+            continue
+        for x in range(x0//16-1,x1//16+2):
+            for z in range(z0//16-1,z1//16+2):
+                protected.add((x,z))
+    fossils=world/'karma-native-fossil-plans.jsonl'
+    if fossils.is_file():
+        with fossils.open(encoding='utf8') as f:
+            for line in f:
+                payload=json.loads(line)['payload']
+                protected.add(tuple(payload['anchor']))
+                for x,_,z,*_ in payload['blocks']:
+                    protected.add((x//16,z//16))
+    fragments=world/'karma/structures/fossil-fragments.jsonl'
+    if fragments.is_file():
+        with fragments.open(encoding='utf8') as f:
+            for line in f:
+                protected.add(tuple(json.loads(line)['chunk']))
+    return protected, unknown
+
+
+def scan(db, world):
+    protected, unknown = entity_areas(db,world)
+    rows = []
+    count = 0
+    # The DB is sorted by key. Accumulate one chunk prefix at a time.
+    from itertools import groupby
+    for prefix, group in groupby(db, lambda k:k[:8]):
+        if len(prefix)!=8:
+            continue
+        keys=set()
+        sections=[]
+        for k in group:
+            if len(k)==9:
+                keys.add(k[8])
+            elif len(k)==10 and k[8]==47:
+                sections.append(struct.unpack('b',k[9:])[0])
+            elif len(k)>8:
+                # Unknown suffixes (including other dimensions at this x,z)
+                # cannot safely be interpreted as an empty Overworld column.
+                keys.add(-1)
+        if 44 not in keys and 118 not in keys:
+            continue
+        count+=1
+        x,z = CHUNK.unpack(prefix)
+        if -4 in sections:
+            # Uniform air is unusual but never eligible for removal.
+            base=db[prefix+b'/\xfc']
+            if len(base)>4 and not (base[0]==9 and base[1]==1 and base[3]==0 and b'minecraft:air' in base):
+                continue
+        reasons=[]
+        if sections: reasons.append('existing-sections')
+        if keys!=EMPTY_KEYS: reasons.append('other-or-incomplete-records')
+        if 49 in keys: reasons.append('block-entities')
+        if 50 in keys or 51 in keys: reasons.append('entities-or-ticks')
+        if unknown or (x,z) in protected: reasons.append('entity-player-or-structure')
+        if 54 not in keys or db[prefix+b'6']!=FINAL: reasons.append('not-final')
+        if 43 not in keys or db[prefix+b'+']!=bytes(512)+EMPTY_BIOMES: reasons.append('non-void-height-or-biomes')
+        if 44 not in keys or db[prefix+b',']!=b'*': reasons.append('unknown-format')
+        if 65 in keys and db[prefix+b'A']!=b'\0': reasons.append('actor-flags')
+        if 63 in keys and len(db[prefix+b'?'])!=8: reasons.append('unknown-metadata')
+        if 64 in keys and db[prefix+b'@']!=b'\x00\x0b': reasons.append('unknown-blending')
+        rows.append(dict(chunk=[x,z], sections=sorted(sections), reasons=reasons,
+                         action='blocked' if reasons else 'review'))
+    return dict(overworld=count, candidates=rows, unresolvedActors=unknown)
+
+
+def reset_copy(folder, world, requested, expected):
+    # No caller may supply arbitrary keys. Re-derive the precise whitelist
+    # inside the same scratch database and check both sides of the write.
+    with database(folder) as db:
+        report=scan(db,world)
+        allowed={tuple(r['chunk']) for r in report['candidates'] if r['action']=='review'}
+        if not requested or not requested<=allowed or fingerprint(db)!=expected:
+            raise ValueError('Database changed or selection includes protected chunks')
+        discard={CHUNK.pack(x,z)+bytes([kind]) for x,z in requested for kind in EMPTY_KEYS}
+        before=fingerprint(db,discard)
+        for key in sorted(discard):
+            db.delete(key)
+    with database(folder) as db:
+        if any(k in db for k in discard) or fingerprint(db)!=before:
+            raise ValueError('Unexpected key or value change in regenerated copy')
+        return scan(db,world)

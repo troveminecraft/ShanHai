@@ -1,8 +1,6 @@
 """Offline generation extent shares the native build boundary."""
-from pathlib import Path
-import re
-_header=(Path(__file__).resolve().parents[1]/"src/WorldBounds.h").read_text()
-CHUNKS=int(re.search(r"Chunks=(\d+)",_header).group(1))
+from native_constants import chunk_count
+CHUNKS=chunk_count()
 HALF=CHUNKS*8
 SIDE=HALF*2
 MIN=-HALF

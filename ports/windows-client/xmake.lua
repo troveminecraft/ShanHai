@@ -3,15 +3,17 @@ set_targetdir(path.join(get_config("builddir") or "build", "$(plat)/$(arch)/$(mo
 -- A separate SDK build directory: never reconfigure the running BDS project.
 add_rules("mode.debug", "mode.release")
 includes("../../build-support/game-line.lua")
+includes("../../build-support/dev-tools.lua")
 includes("../../build-support/structure-sdk.lua")
-if get_config("game_line") ~= "26.20" then
-    add_defines("SHANHAI_MC_26_51")
+shanhai_game_line_defines()
+if has_config("dev_tools") then
+    add_defines("SHANHAI_DEV_TOOLS")
 end
 includes("../../src/kernel")
 add_repositories("levimc-repo https://github.com/LiteLDev/xmake-repo.git")
-add_requires("levilamina " .. (get_config("game_line") == "26.20" and "26.20.7" or "26.51.9"),
+add_requires("levilamina " .. shanhai_levilamina_version(),
     {configs = {target_type = "client"}})
-if get_config("game_line") ~= "26.20" then
+if get_config("game_line") == "26.51" then
     -- Match the 26.51.9 SDK/runtime used by this game target. The package
     -- repository later changed this transitive header dependency to 2.0.0.
     -- Pin the verified container layout instead of mixing it with the SDK.

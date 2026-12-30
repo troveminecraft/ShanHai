@@ -136,7 +136,7 @@ template <class Handle, class Clip = StructureBox> class StructureEntityQueue {
 template <class Queue, class Handle, class Population, class Loaded>
 size_t enqueueLoadedPopulationOwners(Queue &queue, LifecycleJson const &ledger, Handle handle,
                                      Population const &population, std::string_view family,
-                                     ChunkPosition anchor, uint32_t seed, Loaded loaded, int maxY=319) {
+                                     ChunkPosition anchor, uint32_t seed, Loaded loaded, int maxY = 319) {
     size_t count = 0;
     for (auto const &[owner, markers] : population) {
         ChunkPosition cp{owner.first, owner.second};
@@ -187,7 +187,8 @@ inline uint32_t structureEntitySeed(ChunkPosition owner, uint32_t seed) {
     return placementSeed(owner.x, owner.z, 146731099, seed);
 }
 template <class Get>
-std::optional<StructurePoint> supportedStructureEntityPosition(StructurePoint p, Get blockName, int maxY=319) {
+std::optional<StructurePoint> supportedStructureEntityPosition(StructurePoint p, Get blockName,
+                                                               int maxY = 319) {
     for (int dy : {0, 1, -1, 2, -2, 3}) {
         StructurePoint q{p.x, p.y + dy, p.z};
         if (q.y <= -64 || q.y >= maxY)

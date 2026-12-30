@@ -30,7 +30,7 @@ def install_height_pack(world):
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
-def prepare(source, template, destination, name, dll, creative=False, spawn_report=None):
+def prepare(source, template, destination, name, dll, creative=False, spawn_report=None, *, local_first=False):
     source, template, destination, dll = map(Path, (source, template, destination, dll))
     if destination.exists():
         raise ValueError('Refusing to replace an existing world')
@@ -41,8 +41,8 @@ def prepare(source, template, destination, name, dll, creative=False, spawn_repo
         raise ValueError('Invalid signed 64-bit seed')
     if not manifest.get('ready') or not manifest.get('riversReady'):
         raise ValueError('Seed package is incomplete; run tools/build_seed.py first')
-    import re
-    kernel = re.search(r'KernelVersion\[\]="([^"]+)"', (P/'src/NativeRuntime.h').read_text()).group(1)
+    from native_constants import kernel_version
+    kernel = kernel_version(P)
     if data['version'] != kernel:
         raise ValueError('Seed package uses a different terrain kernel')
     validate_new_world_recipe(data)
@@ -54,7 +54,7 @@ def prepare(source, template, destination, name, dll, creative=False, spawn_repo
                                     spawn_report.get('generatorSha256') != sha(generator)):
         raise ValueError('Cached spawn belongs to different terrain data or generator')
     if spawn_report is None:
-        spawn_report = select(source, generator, None)
+        spawn_report = select(source, generator, None, local_first=local_first)
     spawn = spawn_report['spawn']
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.karma-prepare-', dir=destination.parent) as staging:

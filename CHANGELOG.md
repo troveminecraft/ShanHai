@@ -1,3 +1,39 @@
+## 0.4.24 - Pre-release
+
+- Minecraft for Windows 1.26.60.05 with LeviLamina 26.60.6 only. The stable 0.4.0 packages remain available for 1.26.20.04 and 1.26.51.01.
+- The loading view rotates through the active menu panorama and follows the panorama speed setting.
+- New worlds reuse terrain probes near a candidate spawn and check solid ground and clearance across a 9×9 area, including thin snow. Spawn coordinates can change for the same seed.
+- Flat entrances surrounded by raised planters can align with natural ground in newly planned villages. Existing buildings are preserved.
+
+## 0.4.23 - Unreleased
+
+- Windows 1.26.60.05 with LeviLamina 26.60.6 keeps pending chunk publication intact after local arrivals and teleports. View checks run in batches. A stalled enclosed gap can take priority over flight prefetch when the queue is quiet.
+- Local Overworld rendering can request a section refresh after repeated checks find an exposed surface with received blocks and no drawable mesh. Missing saved blocks, incomplete transfers and other visibility problems can still leave gaps. The refresh does not modify world data.
+- Standard builds sample the nearby dependency area for scheduling. Detailed database load tracking is available in diagnostic builds.
+
+## 0.4.22 - Unreleased
+
+- Windows 1.26.60.05 / LL 26.60.6 enrolls verified existing Y511 worlds in save protection on the next modded load and save. The first enrollment stages available level metadata backups before publishing the marker. Keep full world backups.
+- A nearby Overworld check logs suspected missing terrain without requesting chunks or changing blocks. Player-cleared areas may trigger the same warning.
+- The 26.60 client checks for incomplete imports, queues verified Y511 worlds for backup after game exit, and scans copied Overworld records. Reports distinguish normal and interrupted sessions. Keep an independent backup before first use.
+- The bundled save tool exports exact rollbacks, protected copies and, for explicitly selected empty records only, copies ready for on-demand terrain regeneration. It refuses partial chunks, known entity or structure conflicts and mismatched profiles. No in-place save edits.
+
+## 0.4.21 — Unreleased
+
+- Windows 1.26.60.05 / LL 26.60.6 includes a single-mod save compatibility experiment for newly created mountains&seas worlds and marked test copies. Existing unmarked worlds remain unchanged. Native rejection is unverified.
+
+## 0.4.20 — Unreleased
+
+- Windows 26.60: recognize the creation and local world loading tasks reported by ScreenView and close the grid on HUD entry.
+
+## 0.4.19 — Unreleased
+
+- Windows 26.60: recognize qualified loading screens, show creation stages and stop surveying giant forest candidates after the first match.
+
+## 0.4.18 — Unreleased
+
+Release builds exclude test and diagnostic commands. Local development builds can enable these tools with the opt-in `dev_tools` build option.
+
 ## 0.4.17 — Unreleased
 
 New Overworld chunks support active behavior packs that place building templates through decoration feature rules or jigsaw structure sets. Buildings use the pack's biome conditions and placement settings. Enable the behavior pack on the world and explore new terrain.
@@ -132,6 +168,12 @@ Terrain generation now has explicit synchronous stage ordering and separate reci
 Concurrent requests for the same chunk share one in-flight result. Different chunk keys no longer block one another solely because they map to the same lock bucket. Requests remain bounded and use the existing calculator worker pool. Diagnostics separate same-chunk waits, capacity waits and calculation. Giant cherry descriptor cache hits reuse immutable geometry rather than copying every branch and foliage vector.
 
 Partial terrain sections remaining invisible until approached are still a known issue. These changes do not establish a fix for native renderer publication or guarantee end-to-end loading speed.
+
+## 0.4.0 packaging revision — 2026-12-18
+
+Repackaged the 0.4.0 Windows archives for LeviLauncher **1.2.0-beta.7** without changing the DLL or kernel/runtime file bytes. LeviLauncher's content-package import now requires a mod-manifest name made of letters, digits, `.`, `_` and `-`; `&` is rejected. The mod name, archive root, lip placement source and install folder are now `mountains-seas` (the displayed brand remains 山&海 / mountains&seas). The manifest also conflicts with the old `mountains&seas` and `karma-worldgen-client` names. Exit Minecraft, move the old `mods/mountains&seas` folder outside `mods`, import the new archive, and copy `client-config.json` and `seed-cache` into `mods/mountains-seas`.
+
+Also corrected the format-3 `tooth.json` variant label from `client-26.20` to `client_26_20` and pointed both variants at the published game-labelled release archives. World saves and their terrain recipes are unchanged.
 
 ## 0.4.0 — 2026-11-04
 
@@ -535,7 +577,7 @@ Historical packages and Git tags are retained for rollback. Version 0.1.16 resto
 
 已生成的区块不会自动重建。
 
-## [1.0.27-a](https://github.com/troveminecraft/karma-worldgen/releases/tag/v1.0.27-a) — 2026-10-16
+## 1.0.27-a — 2026-10-16
 
 首个 GitHub BDS 预发布包，包含地形生成、原版结构组件和新世界模板。
 

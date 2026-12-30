@@ -51,7 +51,7 @@ def build(destination, python_home, node, template, native_tool, game_line):
     copy(native_tool,'build/windows/x64/release/native-worldgen-check.exe')
     for src in sorted((P/'data/build-height-pack').rglob('*')):
         if src.is_file(): copy(src,str(src.relative_to(P)))
-    for name in ['prepare_world.py','seed_service.py']:
+    for name in ['prepare_world.py','seed_service.py','check_world.py']:
         copy(P/'ports/windows-client'/name,'ports/windows-client/'+name)
     copy(template,'void-level.dat')
     (destination/'game-target.json').write_text(json.dumps(dict(schema=1,gameLine=game_line,
@@ -75,9 +75,11 @@ def build(destination, python_home, node, template, native_tool, game_line):
     return identity
 
 if __name__=='__main__':
+    sys.path.insert(0,str(P/'tools'))
+    from forest_profile import TARGETS
     p=argparse.ArgumentParser();p.add_argument('--output',type=Path,required=True)
     p.add_argument('--python-home',type=Path,required=True);p.add_argument('--node',type=Path,required=True)
     p.add_argument('--template',type=Path,required=True)
     p.add_argument('--native-tool',type=Path,required=True)
-    p.add_argument('--game-line',choices=['26.20','26.51'],required=True);a=p.parse_args()
+    p.add_argument('--game-line',choices=tuple(TARGETS),required=True);a=p.parse_args()
     print(build(a.output,a.python_home,a.node,a.template,a.native_tool,a.game_line))

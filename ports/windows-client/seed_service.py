@@ -3,7 +3,7 @@
 Only a verified staging package is returned to the UI-thread creation adapter.
 The owning Windows Job Object terminates this worker and children on cancellation.
 """
-import argparse, hashlib, json, os, subprocess, sys, time
+import argparse, hashlib, json, os, subprocess, sys, time, threading
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prepare_world import prepare, sha, P
@@ -14,6 +14,33 @@ def atomic_json(path, value):
     temporary = path.with_suffix('.tmp')
     temporary.write_text(json.dumps(value, ensure_ascii=False), 'utf-8')
     os.replace(temporary, path)
+
+def cache_record(path):
+    # Only derived cache entries may be discarded. Requests, bundle metadata
+    # and existing worlds must still fail explicitly on invalid input.
+    try:
+        record = json.loads(path.read_bytes())
+    except (FileNotFoundError, ValueError):
+        return {}
+    return record if isinstance(record, dict) else {}
+
+def monitor_regions(cache, status, stop):
+    # The spawn search has no fixed radius of successful candidates. Count
+    # published plans as milestones, never time or in-flight temporary files.
+    previous = 0
+    while not stop.wait(.35):
+        try:
+            count = sum(1 for _ in (cache/'regional-cache').glob('*/*.json'))
+            if count <= previous:
+                continue
+            # Early basin metadata is much cheaper than the later water plans.
+            # Reserve the upper range for those and cap until spawn validation.
+            weight = .65 + .34 * min(1., count / 180.)
+            atomic_json(status, dict(state='running', phase='正在核验出生点', progress=weight,
+                                     regionalPlans=count, progressMode='stage-weighted'))
+            previous = count
+        except OSError:
+            continue  # Progress reporting must not interrupt world creation.
 
 def run(request_path):
     request_path = request_path.resolve()
@@ -36,7 +63,7 @@ def run(request_path):
     receipt = cache/'receipt.json'
     usable = False
     if source.is_file() and receipt.is_file():
-        r = json.loads(receipt.read_bytes())
+        r = cache_record(receipt)
         usable = r.get('identity') == bundle['identity'] and r.get('sha256') == sha(source) and r.get('generationMode')=='regional-on-demand' and r.get('capabilityProfile')==target['capabilityProfile']
     env = os.environ.copy()
     env.pop('PYTHONHOME', None)
@@ -60,12 +87,25 @@ def run(request_path):
     spawn = None
     spawn_path = cache/'spawn-check.json'
     if spawn_path.is_file():
-        candidate = json.loads(spawn_path.read_bytes())
+        candidate = cache_record(spawn_path)
         generator = P/'build/windows/x64/release/native-worldgen-check.exe'
-        if candidate.get('inputSha256') == sha(source) and candidate.get('generatorSha256') == sha(generator):
+        coords = candidate.get('spawn')
+        if (isinstance(coords, dict) and all(type(coords.get(k)) is int for k in 'xyz')
+                and candidate.get('inputSha256') == sha(source)
+                and candidate.get('generatorSha256') == sha(generator)):
             spawn = candidate
-    result = prepare(source, P/'void-level.dat', job/'prepared', request['name'],
-                     mod/'karma-worldgen-client.dll', spawn_report=spawn)
+    stop = threading.Event()
+    reporter = None
+    if spawn is None and game_line == '26.60':
+        reporter = threading.Thread(target=monitor_regions, args=(cache,status,stop),daemon=True)
+        reporter.start()
+    try:
+        result = prepare(source, P/'void-level.dat', job/'prepared', request['name'],
+                         mod/'karma-worldgen-client.dll', spawn_report=spawn, local_first=game_line == '26.60')
+    finally:
+        stop.set()
+        if reporter is not None:
+            reporter.join()
     atomic_json(spawn_path, json.loads((job/'prepared/karma/spawn-check.json').read_bytes()))
     if result['seed'] != seed:
         raise ValueError('Prepared seed differs from requested seed')

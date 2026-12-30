@@ -2,7 +2,11 @@
 namespace addon_buildings {
 using Set = br::worldgen::StructureSet;
 using Instance = br::worldgen::StructureInstance;
+#ifdef SHANHAI_MC_26_60
+using FeatureList = std::vector<BiomeDecorationFeature const *>;
+#else
 using FeatureList = std::vector<BiomeDecorationFeature>;
+#endif
 using StartKey = std::tuple<size_t, int, int>;
 struct SetEntry {
     std::shared_ptr<Set const> definition;
@@ -13,9 +17,7 @@ struct Catalog {
     std::vector<std::string> passes;
     std::vector<SetEntry> sets;
     std::unique_ptr<TerrainPointBiomes> biomes;
-    std::mutex cacheMutex;
-    std::map<StartKey, std::shared_ptr<Instance>> starts;
-    std::deque<StartKey> order;
+    terrain_runtime::AnchorCache<StartKey, std::shared_ptr<Instance>> starts;
     int64_t seed{};
 };
 std::unique_ptr<Catalog> catalog;
@@ -86,6 +88,31 @@ void prepare(Level &level, Dimension &dim) {
     if (!features.empty() && !graph.rules.empty()) {
         auto &fr = level.getFeatureRegistry();
         next->passes = *fr.mSmallFeaturePasses;
+#ifdef SHANHAI_MC_26_60
+        // Same component and span that native decorate() feeds to decorateBiome.
+        // Borrow immutable rules only until the world's structure tasks drain.
+        static_assert(offsetof(Biome, mBiomeComponentStorage) == 0x170);
+        static_assert(sizeof(BiomeDecorationFeature) == 0x148);
+        auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        auto id = *reinterpret_cast<unsigned short const *>(base + terrain_runtime::sites2660::componentId);
+        for (auto const &[_, biome] : *registry.mBiomesByName) {
+            if (!biome) continue;
+            for (auto const &[type, component] : *biome->mBiomeComponentStorage->mComponentList) {
+                if (type.value != id || !component) continue;
+                auto const &rules = *reinterpret_cast<std::vector<BiomeDecorationFeature> const *>(
+                    reinterpret_cast<std::byte const *>(component.get()) + sizeof(void *));
+                for (auto const &rule : rules) {
+                    auto target = graph.targets.find(rule.mIdentifier->getString());
+                    if (target == graph.targets.end() || !features.contains(target->second)) continue;
+                    auto pass = std::find(next->passes.begin(), next->passes.end(), *rule.mPass);
+                    if (pass == next->passes.end()) continue;
+                    auto &lists = next->byBiome[biome.get()];
+                    if (lists.empty()) lists.resize(next->passes.size());
+                    lists[pass - next->passes.begin()].push_back(&rule);
+                }
+            }
+        }
+#else
         auto const &rules = *level.getBiomeManager().mBiomeDecorationFeatureMap;
         BiomeStringList strings{};
         for (auto const &[_, biome] : *registry.mBiomesByName) {
@@ -118,6 +145,7 @@ void prepare(Level &level, Dimension &dim) {
                 lists[pass - next->passes.begin()].emplace_back(rule->second);
             }
         }
+#endif
     }
     auto &pools = level.getJigsawStructureRegistry();
     auto const &sets = *pools.mStructureSetRegistry->mStructureSets;
@@ -142,11 +170,13 @@ void prepare(Level &level, Dimension &dim) {
         std::lock_guard fieldLock(stageMutex);
         next->biomes = std::make_unique<TerrainPointBiomes>(dim, *plains, planningTerrain);
     }
+#ifdef SHANHAI_DEV_TOOLS
     J report{{"declaredRules", graph.rules.size()},
              {"templateGraphs", features.size()},
              {"eligibleBiomes", next->byBiome.size()},
              {"registeredSets", next->sets.size()}};
     std::ofstream(folder / "addon-buildings.json") << report.dump(2);
+#endif
     bool active = !next->byBiome.empty() || !next->sets.empty();
     if (active)
         catalog = std::move(next);
@@ -181,9 +211,15 @@ void decorateFeatures(Catalog const &index, LevelChunk &chunk, BlockSource &bloc
             if (found == index.byBiome.end())
                 continue;
             auto const &list = found->second[pass];
+#ifdef SHANHAI_MC_26_60
+            for (auto *rule : list)
+                BiomeDecorationSystem::decorateBiome(chunk, blocks, random, {rule, 1},
+                                                     index.passes[pass], unique[i], surface);
+#else
             if (!list.empty())
                 BiomeDecorationSystem::decorateBiome(chunk, blocks, random, {list.data(), list.size()},
                                                      index.passes[pass], unique[i], surface);
+#endif
         }
 }
 #include "AddonJigsaws.inc"

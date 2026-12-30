@@ -6,6 +6,7 @@
 #include "mc/resources/ResourcePack.h"
 #include "mc/resources/PackInstance.h"
 #include "mc/deps/core/file/Path.h"
+#include "mc/deps/core/file/PathView.h"
 #include "mc/world/level/biome/BiomeManager.h"
 #include "mc/world/level/biome/components/BiomeDecorationFeature.h"
 #include "mc/world/level/biome/systems/BiomeDecorationSystem.h"

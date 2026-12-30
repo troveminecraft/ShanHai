@@ -1,5 +1,3 @@
-当前版本：0.4.0。新增四种森林，26.51 另增斑驳森林。
-
 <p align="center">
   <img src="docs/assets/shan-hai.png" alt="山&amp;海" width="720">
 </p>
@@ -19,7 +17,11 @@
 
 # 山&海 · mountains&seas
 
-0.4.0 是当前版本。新的红树林规则限定在温暖、湿润的内陆盆地，连片主要跨度至少 160 格，树木加密且根部落在浅水中的泥地上。`/locate biome` 在山海存档中后台检索冻结配方，普通存档保留原版行为。
+**[0.4.24 预发布](https://github.com/troveminecraft/ShanHai/releases/tag/v0.4.24-rc.1)** 仅适用于 Windows 1.26.60.05 和 LeviLamina 26.60.6。启动器索引更新后可选择预发布版，也可以直接导入对应 ZIP。安装后显示 0.4.24。升级前请备份存档，打开山海世界时请保持模组启用。
+
+创建世界优先检查附近的出生点。加载时使用主菜单环绕全景。新规划村庄中，花坛旁的平地门口更贴合道路。部分场景仍可能出现缺块，存档检查工具只报告疑似缺块，不会自动重建方块。
+
+26.51 和 26.20 继续使用 0.4.0。新的红树林规则限定在温暖、湿润的内陆盆地，连片主要跨度至少 160 格，树木加密且根部落在浅水中的泥地上。`/locate biome` 在山海存档中后台检索冻结配方，普通存档保留原版行为。
 
 [English](README.md) · 简体中文
 
@@ -40,19 +42,20 @@
 
 | Minecraft for Windows | LeviLamina 客户端 | 安装包 |
 |---|---|---|
-| 1.26.51.01 | 26.51.9 | `ShanHai-Windows-0.4.0.zip` |
-| 1.26.20.04 | 26.20.7 | `ShanHai-Windows-26.20-0.4.0.zip` |
+| 1.26.60.05 | 26.60.6 | [`mountains-and-seas-0.4.24-Windows-MC1.26.60.05.zip`](https://github.com/troveminecraft/ShanHai/releases/tag/v0.4.24-rc.1) |
+| 1.26.51.01 | 26.51.9 | `mountains-and-seas-0.4.0-Windows-MC1.26.51.01.zip` |
+| 1.26.20.04 | 26.20.7 | `mountains-and-seas-0.4.0-Windows-MC1.26.20.04.zip` |
 
 
-支持 **Minecraft for Windows 1.26.51.01 / LeviLamina 26.51.9** 与 **1.26.20.04 / LeviLamina 26.20.7** 两套客户端组合，需要支持 AVX2 的 Windows x64 电脑。可通过 LeviLauncher 管理游戏实例和模组。
+0.4.0 支持 **Minecraft for Windows 1.26.51.01 / LeviLamina 26.51.9** 与 **1.26.20.04 / LeviLamina 26.20.7** 两套客户端组合，需要支持 AVX2 的 Windows x64 电脑。可通过 LeviLauncher 管理游戏实例和模组。
 
-1. 在 [0.4.0 下载页](https://github.com/troveminecraft/ShanHai/releases/tag/v0.4.0) 选择与下表游戏版本对应的 ZIP。
+1. 在 [26.60 预发布页](https://github.com/troveminecraft/ShanHai/releases/tag/v0.4.24-rc.1) 或 [0.4.0 下载页](https://github.com/troveminecraft/ShanHai/releases/tag/v0.4.0) 选择与上表游戏版本对应的 ZIP。
 2. 完全退出 Minecraft，在 LeviLauncher 对应实例的模组管理中导入 ZIP。
 3. 确认模组已启用，启动游戏，创建一个普通新世界；不要选择超平坦。
 
 请下载 Releases 中的安装包，GitHub 自动生成的 **Source code** 是源码。安装包已带齐运行依赖，无需另装 Python 或 Node.js，也不要只复制 DLL。
 
-模组管理中的名称为 **mountains&seas**，作者为 **peakarma**。从旧名称升级时，先备份并将 `karma-worldgen-client` 文件夹移出 `mods`，再导入新包；不要同时启用两个条目。
+模组管理中的名称为 **mountains-seas**，作者为 **peakarma**。LeviLauncher 1.2.0-beta.7 起，模组清单的 `name` 不允许 `&`，因此安装目录改为 `mods/mountains-seas`。从旧版升级时，先完全退出 Minecraft，把旧的 `mods/mountains&seas`（更早的 `mods/karma-worldgen-client`）文件夹备份并移出 `mods`，再导入新包；把旧目录的 `client-config.json` 和 `seed-cache` 复制到新目录。不要同时启用两个条目。
 
 本次更新见 [更新记录](CHANGELOG.md)，生成和存档机制见 [说明](docs/RUNTIME.md)。
 
@@ -75,10 +78,10 @@
 
 ## 源码
 
-本仓库包含 0.4.0 的地形内核、结构生成、Windows 接口和构建脚本。种子生成需要用到 Python 与 JavaScript，它们也是模组的一部分。构建方法见 [BUILDING.md](docs/BUILDING.md)。
+主线包含 0.4.24 的地形内核、结构生成、Windows 接口和构建脚本。种子生成需要用到 Python 与 JavaScript，它们也是模组的一部分。构建方法见 [BUILDING.md](docs/BUILDING.md)。
 
 第三方组件及许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。项目原创代码采用 [MIT 协议](LICENSE)；第三方组件及派生资源保留各自许可。安装包不包含 Minecraft 游戏本体或原版结构资源，结构模板从本机游戏读取。
 
 本系列基于 0.1.13 的源码重新实现：新世界海面 Y100、Y60～100 内陆盆地、海拔与覆雪变种、三档裂谷和火山海岸接触带。0.1.14/0.1.15 实验世界请使用留存的对应版本，不静默迁移。
 
-已有 0.1.16 模组世界保持原配方，不重写已有区块。日志应显示 `Karma Windows client 0.4.0; local world creation enabled`，随后模组启用成功；若启用失败，请连同日志与 `diagnostics/game-image.json` 反馈。
+已有 0.1.16 模组世界保持原配方，不重写已有区块。日志中的版本应与安装包一致，随后模组启用成功；若启用失败，请连同日志与 `diagnostics/game-image.json` 反馈。

@@ -1,8 +1,8 @@
 {
   "format_version": 2,
   "header": {
-    "name": "山&海：主世界高度",
-    "description": "山&海主世界 Y=-64..511；生成由山&海原生模组接管。",
+    "name": "山&海 · 进入前请启用 mountains&seas",
+    "description": "未启用对应版本的山&海模组时，新区块可能变成虚空。请先备份存档。Requires mountains&seas before opening this world.",
     "uuid": "734125c0-ae21-4c1f-86ab-9568a521ebc0",
     "version": [
       0,

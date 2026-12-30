@@ -30,6 +30,7 @@ class AddonBuildingCatalog {
   public:
     std::set<std::string> rules, structureSets;
     std::map<std::string, int> reach;
+    std::map<std::string, std::string> targets;
     // First definition wins, following the engine's high-to-low pack stack.
     void add(std::string const &directory, Json const &doc) {
         if (!doc.is_object())
@@ -49,8 +50,10 @@ class AddonBuildingCatalog {
             if (directory == "feature_rules" && kind == "minecraft:feature_rules" &&
                 rules.insert(id).second) {
                 auto target = description.find("places_feature");
-                if (target != description.end() && target->is_string())
+                if (target != description.end() && target->is_string()) {
+                    targets.emplace(id, target->get<std::string>());
                     ruleTargets.insert(target->get<std::string>());
+                }
             }
             if (directory == "worldgen/structure_sets" && kind == "minecraft:structure_set")
                 structureSets.insert(id);

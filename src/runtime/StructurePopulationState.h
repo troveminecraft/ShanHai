@@ -22,12 +22,14 @@ struct StructureRecoveryState {
 
     bool enqueue(bool village, int x, int z) {
         Key key{village, x, z};
-        if (pending.size() >= Capacity || !queued.insert(key).second) return false;
+        if (pending.size() >= Capacity || !queued.insert(key).second)
+            return false;
         pending.push_back(key);
         return true;
     }
     std::optional<Key> pop() {
-        if (pending.empty()) return {};
+        if (pending.empty())
+            return {};
         auto key = pending.front();
         pending.pop_front();
         queued.erase(key);
@@ -47,8 +49,7 @@ struct StructureRecoveryState {
 // lock. Tick counters also rely on the host's single main-thread tick and world
 // shutdown ordering; this is not an independently thread-safe service. Methods
 // deliberately do not introduce a second lock hierarchy.
-template<class Handle, class Clip = worldgen_rules::StructureBox>
-struct StructurePopulationState {
+template <class Handle, class Clip = worldgen_rules::StructureBox> struct StructurePopulationState {
     using Json = nlohmann::json;
     using Queue = worldgen_rules::StructureEntityQueue<Handle, Clip>;
     std::atomic_bool ready = false;

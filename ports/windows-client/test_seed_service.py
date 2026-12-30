@@ -22,6 +22,21 @@ def run(mod):
         assert r.returncode==0 and check(b/'prepared')['name']=='中文世界 B',r.stderr
         digest=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
         assert digest(a/'prepared/karma/native/native-input.json')==digest(b/'prepared/karma/native/native-input.json')
+        # Exercise corrupt cache recovery in a private copy, never a player cache.
+        service = runtime/'ports/windows-client/seed_service.py'
+        probe = """import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv[1]).parent))
+from seed_service import cache_record
+path=Path(sys.argv[2])
+for content in (b'{', b'[]', b'null', b'1', bytes([255])):
+    path.write_bytes(content)
+    assert cache_record(path)=={}
+path.write_bytes(b'{"key":true}')
+assert cache_record(path)=={'key':True}
+"""
+        subprocess.run([str(runtime/'python/python.exe'),'-I','-B','-X','utf8','-c',probe,
+                        str(service),str(root/'broken.json')],check=True,timeout=30)
         marker=digest(a/'prepared/karma-worldgen.json')
         _,r,s=invoke('a','288493980','不可覆盖')
         assert r.returncode!=0 and s['state']=='error'

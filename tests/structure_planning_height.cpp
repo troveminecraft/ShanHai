@@ -7,13 +7,17 @@
 
 namespace {
 using terrain_runtime::PlanningHeightMode;
-struct Field { int base; };
+struct Field {
+    int base;
+};
 using Scope = terrain_runtime::PlanningHeightScope<Field>;
 static_assert(!std::is_copy_constructible_v<Scope> && !std::is_move_constructible_v<Scope>);
-static_assert(!std::is_copy_constructible_v<Scope::SeparateField> && !std::is_move_constructible_v<Scope::SeparateField>);
+static_assert(!std::is_copy_constructible_v<Scope::SeparateField> &&
+              !std::is_move_constructible_v<Scope::SeparateField>);
 
-void check(bool ok, char const* message) {
-    if (!ok) throw std::runtime_error(message);
+void check(bool ok, char const *message) {
+    if (!ok)
+        throw std::runtime_error(message);
 }
 struct Injected {};
 
@@ -45,7 +49,12 @@ void samplingOrderAndCounts() {
 void nestedPlansAndDisabledMode() {
     Field world{12};
     unsigned queries = 0;
-    auto read = [&] { return Scope::chunk(&world, -1, 0, [&](int, int) { ++queries; return world.base; }); };
+    auto read = [&] {
+        return Scope::chunk(&world, -1, 0, [&](int, int) {
+            ++queries;
+            return world.base;
+        });
+    };
     Scope outer(&world, PlanningHeightMode::Cache);
     check(Scope::countNativeMap() == &world && read().front() == 12, "outer planning failed");
     {
@@ -56,7 +65,9 @@ void nestedPlansAndDisabledMode() {
               "adaptation did not reuse the cached map or lost outer diagnostic counts");
         {
             Scope fresh(&world, PlanningHeightMode::Cache);
-            Scope::countNativeMap(); read(); read();
+            Scope::countNativeMap();
+            read();
+            read();
             check(queries == 512 && fresh.calls() == 1 && inner.calls() == 2 && outer.calls() == 3,
                   "independent plan did not receive its own cache or broke inclusive counters");
         }
@@ -64,23 +75,37 @@ void nestedPlansAndDisabledMode() {
         check(queries == 512, "return from a cached nested plan discarded the outer map");
         {
             Scope native(&world, PlanningHeightMode::Native);
-            check(!Scope::adaptedField() && !Scope::countNativeMap(), "native mode overrode the original generator");
+            check(!Scope::adaptedField() && !Scope::countNativeMap(),
+                  "native mode overrode the original generator");
             Scope explicitAdaptation(&world, PlanningHeightMode::Adapt);
-            Scope::countNativeMap(); read();
+            Scope::countNativeMap();
+            read();
             check(queries == 512 && explicitAdaptation.calls() == 1 && native.calls() == 1,
                   "nested explicitly adapted plan lost its original same-world cache");
         }
     }
-    check(Scope::adaptedField() == &world && outer.calls() == 4, "return from nested planner lost outer mode");
+    check(Scope::adaptedField() == &world && outer.calls() == 4,
+          "return from nested planner lost outer mode");
 }
 
 void unwindAndFieldIsolation() {
     Field live{40}, backup{230};
     Scope outer(&live, PlanningHeightMode::Cache);
     unsigned liveQueries = 0, backupQueries = 0;
-    auto liveMap = [&] { return Scope::chunk(&live, 0, 0, [&](int, int) { ++liveQueries; return live.base; }); };
-    auto backupMap = [&] { return Scope::chunk(&backup, 0, 0, [&](int, int) { ++backupQueries; return backup.base; }); };
-    Scope::countNativeMap(); liveMap();
+    auto liveMap = [&] {
+        return Scope::chunk(&live, 0, 0, [&](int, int) {
+            ++liveQueries;
+            return live.base;
+        });
+    };
+    auto backupMap = [&] {
+        return Scope::chunk(&backup, 0, 0, [&](int, int) {
+            ++backupQueries;
+            return backup.base;
+        });
+    };
+    Scope::countNativeMap();
+    liveMap();
     {
         Scope foreign(&backup, PlanningHeightMode::Adapt);
         Scope::countNativeMap();
@@ -90,7 +115,8 @@ void unwindAndFieldIsolation() {
     }
     try {
         Scope::SeparateField audit;
-        check(!Scope::adaptedField() && !Scope::countNativeMap(), "temporary Field entered with live hooks active");
+        check(!Scope::adaptedField() && !Scope::countNativeMap(),
+              "temporary Field entered with live hooks active");
         Scope temporary(&backup, PlanningHeightMode::Cache);
         Scope::countNativeMap();
         check(backupMap().front() == 230 && backupMap().front() == 230 && backupQueries == 768,
@@ -100,15 +126,19 @@ void unwindAndFieldIsolation() {
             // explicit planning context exchange.
             Scope::SeparateField nestedAudit;
             Scope newRequest(&backup, PlanningHeightMode::Adapt);
-            Scope::countNativeMap(); backupMap(); backupMap();
+            Scope::countNativeMap();
+            backupMap();
+            backupMap();
             check(backupQueries == 1280 && newRequest.calls() == 1 && temporary.calls() == 1,
                   "nested Field exchange retained a temporary plan's map or counter");
         }
         check(Scope::adaptedField() == &backup && backupMap().front() == 230 && backupQueries == 1280,
               "nested Field exchange lost its parent");
         throw Injected{};
-    } catch (Injected const&) {}
-    check(Scope::adaptedField() == &live && liveMap().front() == 40 && liveQueries == 256 && outer.calls() == 1,
+    } catch (Injected const &) {
+    }
+    check(Scope::adaptedField() == &live && liveMap().front() == 40 && liveQueries == 256 &&
+              outer.calls() == 1,
           "failed audit did not restore live adaptation, cache and counted calls");
 
     unsigned tried = 0;
@@ -116,19 +146,28 @@ void unwindAndFieldIsolation() {
         Scope child(&live, PlanningHeightMode::Cache);
         check(Scope::countNativeMap() == &live, "child not adapted");
         Scope::chunk(&live, 3, 9, [&](int, int) {
-            if (++tried == 9) throw Injected{};
+            if (++tried == 9)
+                throw Injected{};
             return live.base;
         });
-    } catch (Injected const&) {}
-    check(tried == 9 && outer.calls() == 2 && Scope::adaptedField() == &live, "failed nested query lost its caller");
+    } catch (Injected const &) {
+    }
+    check(tried == 9 && outer.calls() == 2 && Scope::adaptedField() == &live,
+          "failed nested query lost its caller");
 
     // A failure in a still-live frame must not publish a partial cached map.
     try {
         Scope::countNativeMap();
         Scope::chunk(&live, 4, 9, [](int, int) -> int { throw Injected{}; });
-    } catch (Injected const&) {}
+    } catch (Injected const &) {
+    }
     unsigned retried = 0;
-    auto retry = [&] { return Scope::chunk(&live, 4, 9, [&](int, int) { ++retried; return 51; }); };
+    auto retry = [&] {
+        return Scope::chunk(&live, 4, 9, [&](int, int) {
+            ++retried;
+            return 51;
+        });
+    };
     Scope::countNativeMap();
     check(retry().back() == 51 && retry().front() == 51 && retried == 256 && outer.calls() == 4,
           "failed map was cached or recomputation changed hook counts");
@@ -146,12 +185,19 @@ void threadIsolation() {
             Scope other(&field, PlanningHeightMode::Cache);
             unsigned samples = 0;
             Scope::countNativeMap();
-            auto map = Scope::chunk(&field, 7, -1, [&](int, int) { ++samples; return 102; });
-            check(map.front() == 102 && samples == 256 && other.calls() == 1, "threads shared a cache or counter");
-        } catch (...) { failure = std::current_exception(); }
+            auto map = Scope::chunk(&field, 7, -1, [&](int, int) {
+                ++samples;
+                return 102;
+            });
+            check(map.front() == 102 && samples == 256 && other.calls() == 1,
+                  "threads shared a cache or counter");
+        } catch (...) {
+            failure = std::current_exception();
+        }
     });
     worker.join();
-    if (failure) std::rethrow_exception(failure);
+    if (failure)
+        std::rethrow_exception(failure);
     auto stillLive = Scope::chunk(&field, 7, -1, [](int, int) -> int { throw Injected{}; });
     check(stillLive.front() == 9 && outer.calls() == 1, "worker changed the calling thread's cache");
 }
@@ -162,18 +208,22 @@ void failedTemporaryContext() {
     struct TemporaryContext {
         Scope::SeparateField boundary;
         struct Owned {
-            bool& sawSuspendedFrame;
-            ~Owned() { sawSuspendedFrame = Scope::adaptedField() == nullptr; }
+            bool &sawSuspendedFrame;
+            ~Owned() {
+                sawSuspendedFrame = Scope::adaptedField() == nullptr;
+            }
         } owned;
-        TemporaryContext(Field& field, bool& sawSuspendedFrame) : owned{sawSuspendedFrame} {
+        TemporaryContext(Field &field, bool &sawSuspendedFrame) : owned{sawSuspendedFrame} {
             Scope inner(&field, PlanningHeightMode::Adapt);
             check(Scope::countNativeMap() == &field, "temporary native plan was not bound to its Field");
             throw Injected{};
         }
     };
     bool destroyedDetached = false;
-    try { TemporaryContext context(backup, destroyedDetached); }
-    catch (Injected const&) {}
+    try {
+        TemporaryContext context(backup, destroyedDetached);
+    } catch (Injected const &) {
+    }
     check(destroyedDetached && Scope::adaptedField() == &live && outer.calls() == 0,
           "failed context exposed live heights to temporary member destruction or lost the outer frame");
 }
@@ -187,8 +237,9 @@ int main() {
         threadIsolation();
         failedTemporaryContext();
         check(!Scope::adaptedField() && !Scope::countNativeMap(), "a finished plan left hooks active");
-        std::cout << "native height map order, inclusive counts, nested Fields, failure recovery and thread isolation passed\n";
-    } catch (std::exception const& error) {
+        std::cout
+            << "native height map order, inclusive counts, nested Fields, failure recovery and thread isolation passed\n";
+    } catch (std::exception const &error) {
         std::cerr << error.what() << '\n';
         return 1;
     }

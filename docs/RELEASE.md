@@ -9,6 +9,10 @@ Minecraft build. Use one release per product version in each repository. Windows
 client packages are public; BDS packages remain in the private upstream repository.
 Android is no longer maintained.
 
+## Pre-release discovery
+
+For 1.26.60.05, select `0.4.24-rc.1` in LeviLauncher if the catalogue lists it. The GitHub tag is `v0.4.24-rc.1`. The package, mod manifest and diagnostic version use `0.4.24`. The release contains a single Windows client variant pinned to LeviLamina 26.60.6. The 26.51 and 26.20 variants remain on the 0.4.0 release.
+
 ## Asset names
 
 Every downloadable package name includes the mod version, platform and exact game build. Use the format `mountains-and-seas-<mod version>-<platform>-MC<game build>.zip`.

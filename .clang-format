@@ -5,3 +5,8 @@ SortIncludes: Never
 AllowShortFunctionsOnASingleLine: Empty
 AllowShortIfStatementsOnASingleLine: Never
 AllowShortLoopsOnASingleLine: false
+InsertBraces: false
+ReflowComments: false
+BreakStringLiterals: false
+FixNamespaceComments: false
+SortUsingDeclarations: Never

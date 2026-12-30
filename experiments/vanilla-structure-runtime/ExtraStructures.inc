@@ -1,5 +1,5 @@
 // Native structure compatibility probes. Unverified families stay out of generation.
-auto& extraDelegates = structureSession.nativeRegistry.delegates;
+auto &extraDelegates = structureSession.nativeRegistry.delegates;
 inline constexpr auto const &extraNames = worldgen_rules::ExtraNames;
 #include "ModernStructures.inc"
 #include "StructureProjection.inc"
@@ -95,10 +95,10 @@ bool placeCityEcology(Dimension &d, BlockSource &blocks, BoundingBox const &clip
     params.mBlockSource = &localView;
     params.mBlockPlacementTarget = &target;
     FeaturePlacementFailureLog logger;
-    #ifdef SHANHAI_MC_26_51
-  FeaturePlacementFailureLogProxy proxy{&logger};
+#ifdef SHANHAI_MC_26_51
+    FeaturePlacementFailureLogProxy proxy{&logger};
 #else
-  FeaturePlacementFailureLogProxy proxy(logger);
+    FeaturePlacementFailureLogProxy proxy(logger);
 #endif
 
     struct Context {
@@ -141,7 +141,9 @@ std::vector<CityLink> const &cityConnections(StructureStart const &start, uint s
     auto planned = worldgen_rules::cityConnections(
         sharedBox(*start.boundingBox), {int(start.chunkX), int(start.chunkZ)}, seed, boxes,
         [](int x, int z) { return planningTerrain.field()->surface(x + 32768, z + 32768); },
-        [](auto const &s, int x, int y, int z) { return planningTerrain.field()->material(s, x + 32768, y, z + 32768); });
+        [](auto const &s, int x, int y, int z) {
+            return planningTerrain.field()->material(s, x + 32768, y, z + 32768);
+        });
     links = std::move(planned);
     return links;
 }
@@ -238,15 +240,15 @@ struct NativeCityEnvironment {
         return masks[i];
     }
     void air(worldgen_rules::StructurePoint p) {
-        bedrock_compat::setBlockNoUpdate(blocks,{p.x, p.y, p.z}, *airBlock);
+        bedrock_compat::setBlockNoUpdate(blocks, {p.x, p.y, p.z}, *airBlock);
     }
     void sculk(worldgen_rules::StructurePoint p) {
-        bedrock_compat::setBlockNoUpdate(blocks,{p.x, p.y, p.z}, *sculkBlock);
+        bedrock_compat::setBlockNoUpdate(blocks, {p.x, p.y, p.z}, *sculkBlock);
     }
     void vein(worldgen_rules::StructurePoint p, Block const *b, int bits) {
         auto state = b->setState(VanillaStates::MultiFaceDirectionBits(), bits);
         if (state)
-            bedrock_compat::setBlockNoUpdate(blocks,{p.x, p.y, p.z}, *state);
+            bedrock_compat::setBlockNoUpdate(blocks, {p.x, p.y, p.z}, *state);
     }
     void fringe(worldgen_rules::StructurePoint p, int bits) {
         vein(p, veinBlock, bits);
@@ -276,7 +278,10 @@ void citySurfaceEcology(BlockSource &blocks, BoundingBox const &clip, StructureS
     worldgen_rules::finishCityEnvironment(
         sharedBox(*start.boundingBox), pieces, links, boxes, sharedBox(clip), seed,
         [](int x, int z) { return planningTerrain.field()->surface(x + 32768, z + 32768); },
-        [](auto const &s, int x, int y, int z) { return planningTerrain.field()->material(s, x + 32768, y, z + 32768); }, env);
+        [](auto const &s, int x, int y, int z) {
+            return planningTerrain.field()->material(s, x + 32768, y, z + 32768);
+        },
+        env);
 }
 
 // Keep the native mansion gate in step with the shared dark-forest catalog.
@@ -284,33 +289,43 @@ constexpr bool mansionHabitatAvailable = worldgen_rules::MansionHabitatAvailable
 // Keep native mansion room layouts/templates while binding the origin to our
 // immutable terrain field, without asking the vanilla start to preview terrain.
 #ifdef SHANHAI_MC_26_51
-LL_TYPE_INSTANCE_HOOK(MansionOrigin,ll::memory::HookPriority::Normal,WoodlandMansionPieces::MansionPiecePlacer,
- &WoodlandMansionPieces::MansionPiecePlacer::createMansion,void,BlockPos const& pos,Rotation rotation,
- std::vector<std::unique_ptr<StructurePiece>>& pieces,WoodlandMansionPieces::MansionGrid& grid){
- origin(frozenMansionOrigin?*frozenMansionOrigin:pos,rotation,pieces,grid);
+LL_TYPE_INSTANCE_HOOK(MansionOrigin, ll::memory::HookPriority::Normal,
+                      WoodlandMansionPieces::MansionPiecePlacer,
+                      &WoodlandMansionPieces::MansionPiecePlacer::createMansion, void, BlockPos const &pos,
+                      Rotation rotation, std::vector<std::unique_ptr<StructurePiece>> &pieces,
+                      WoodlandMansionPieces::MansionGrid &grid) {
+    origin(frozenMansionOrigin ? *frozenMansionOrigin : pos, rotation, pieces, grid);
 }
 #endif
 class FrozenMansionStart final : public StructureStart {
   public:
-    FrozenMansionStart(Dimension &d, BiomeSource const& biomes, Random &random, ChunkPos cp) {
+    FrozenMansionStart(Dimension &d, BiomeSource const &biomes, Random &random, ChunkPos cp) {
         chunkX = cp.x;
         chunkZ = cp.z;
         maxYSpawnOffset = 0;
-        BlockPos pos{cp.x * 16 + 8, planningTerrain.field()->surface(cp.x * 16 + 32776, cp.z * 16 + 32776).height + 1,
+        BlockPos pos{cp.x * 16 + 8,
+                     planningTerrain.field()->surface(cp.x * 16 + 32776, cp.z * 16 + 32776).height + 1,
                      cp.z * 16 + 8};
 #ifdef SHANHAI_MC_26_51
-        auto previous=frozenMansionOrigin;frozenMansionOrigin=&pos;
-        struct Reset{BlockPos const* previous;~Reset(){frozenMansionOrigin=previous;}}reset{previous};
+        auto previous = frozenMansionOrigin;
+        frozenMansionOrigin = &pos;
+        struct Reset {
+            BlockPos const *previous;
+            ~Reset() {
+                frozenMansionOrigin = previous;
+            }
+        } reset{previous};
         // The native factory owns the inlined grid constructor and makes the
         // same single rotation draw. Project at its surviving placer boundary.
         WoodlandMansionFeature factory(0);
-        auto start=factory.createStructureStart(d,biomes,random,cp,provider);
-        if(!start)throw std::runtime_error("Native mansion factory returned no start");
-        *pieces=std::move(*start->pieces);
+        auto start = factory.createStructureStart(d, biomes, random, cp, provider);
+        if (!start)
+            throw std::runtime_error("Native mansion factory returned no start");
+        *pieces = std::move(*start->pieces);
 #else
         auto rotation = static_cast<Rotation>(random.nextInt(4));
-        WoodlandMansionPieces::generateMansion(bedrock_compat::level(d).getStructureManager(), pos, rotation, *pieces,
-                                               random);
+        WoodlandMansionPieces::generateMansion(bedrock_compat::level(d).getStructureManager(), pos, rotation,
+                                               *pieces, random);
 #endif
         bedrock_compat::calculateBoundingBox(*this);
     }
@@ -366,7 +381,8 @@ StructureFeature &extraDelegate(Dimension &d, int type) {
 std::unique_ptr<StructureStart> createExtra(Dimension &d, int type, ChunkPos cp) {
     initialize();
     auto s = planningTerrain.field()->surface(cp.x * 16 + 32768, cp.z * 16 + 32768);
-    int biome = worldgen_rules::structureClimateBiome(s, (type == 0 || type == 1) && structureLandscapeEnabled());
+    int biome =
+        worldgen_rules::structureClimateBiome(s, (type == 0 || type == 1) && structureLandscapeEnabled());
     auto const &name = planningTerrain.biomeNames().at(biome);
     auto b = d.getBiomeRegistry().lookupByName("minecraft:" + name);
     if (!b)
@@ -381,8 +397,10 @@ std::unique_ptr<StructureStart> createExtra(Dimension &d, int type, ChunkPos cp)
     if (type == 2)
         return std::make_unique<FrozenShipStart>(
             d, rng, cp, seed,
-            worldgen_rules::sharedStructurePlan(
-                planningTerrain.recipe().at("config").value("sharedRules", J::object()).value("revision", std::string{})));
+            worldgen_rules::sharedStructurePlan(planningTerrain.recipe()
+                                                    .at("config")
+                                                    .value("sharedRules", J::object())
+                                                    .value("revision", std::string{})));
     if (type == 7)
         return std::make_unique<FrozenMansionStart>(d, bs, rng, cp);
     if (type == 9)
@@ -393,6 +411,7 @@ std::unique_ptr<StructureStart> createExtra(Dimension &d, int type, ChunkPos cp)
 #endif
     return extraDelegate(d, type).createStructureStart(d, bs, rng, cp, provider);
 }
+#ifdef SHANHAI_DEV_TOOLS
 void extraProbe(Dimension &d, int type, int x, int z) {
     if (type < 0 || type >= int(extraNames.size()))
         throw std::runtime_error("family must be 0..11");
@@ -422,8 +441,9 @@ void extraProbe(Dimension &d, int type, int x, int z) {
 
 // Enabled: underground blueprints, height-frozen outposts and seabed ruins.
 // Remaining families stay as probes until their projections are adapted.
+#endif
 void placeFrozenPortal(Dimension &, BlockSource &, ChunkPos, ExtraPlan &, ChunkPos, uint);
-auto& extraPlans = structureSession.planning.extras();
+auto &extraPlans = structureSession.planning.extras();
 using ExtraSpec = worldgen_rules::ExtraSpec;
 inline constexpr auto const &extraSpecs = worldgen_rules::ExtraSpecs;
 bool extraSurface(int t) {
@@ -465,8 +485,10 @@ class TerrainExtraFeature final : public StructureFeature {
         auto &s = *extraSpec(type);
         uint seed = structureSeed(d);
         std::vector<std::pair<int64_t, ChunkPos>> candidates;
-        if (worldgen_rules::sharedStructurePlan(
-                planningTerrain.recipe().at("config").value("sharedRules", J::object()).value("revision", std::string{}))) {
+        if (worldgen_rules::sharedStructurePlan(planningTerrain.recipe()
+                                                    .at("config")
+                                                    .value("sharedRules", J::object())
+                                                    .value("revision", std::string{}))) {
             auto x = spacingCell(from.x / 16, s.spacing), z = spacingCell(from.z / 16, s.spacing);
             auto ordered = worldgen_rules::orderedExtraCandidates(
                 s, from.x, from.z, seed,
@@ -512,7 +534,7 @@ class TerrainExtraFeature final : public StructureFeature {
         return false;
     }
 };
-auto& extraFeatureRecords = structureSession.nativeRegistry.extras;
+auto &extraFeatureRecords = structureSession.nativeRegistry.extras;
 TerrainExtraFeature &registeredExtra(Dimension &d, int type) {
     if (auto it = extraFeatureRecords.find(type); it != extraFeatureRecords.end())
         return *it->second;
@@ -550,7 +572,8 @@ bool fitSharedExtra(StructureStart &start, ExtraPlan &result, int type, ChunkPos
         blueprint.pieces.push_back(std::move(p));
     }
     auto plan = worldgen_rules::planExtraLayout(
-        blueprint, [](int x, int z) { return planningTerrain.field()->surface(x + 32768, z + 32768); }, planningTerrain.field()->generationHeight()-65);
+        blueprint, [](int x, int z) { return planningTerrain.field()->surface(x + 32768, z + 32768); },
+        planningTerrain.field()->generationHeight() - 65);
     if (!plan.accepted)
         return false;
     result.floor = plan.floor;
@@ -625,8 +648,10 @@ void prepareExtraPlan(Dimension &d, int type, ChunkPos cp, ExtraPlan &r) {
     auto start = createExtra(d, type, cp);
     if (!start || !start->isValid())
         return;
-    bool unified = worldgen_rules::sharedStructurePlan(
-        planningTerrain.recipe().at("config").value("sharedRules", J::object()).value("revision", std::string{}));
+    bool unified = worldgen_rules::sharedStructurePlan(planningTerrain.recipe()
+                                                           .at("config")
+                                                           .value("sharedRules", J::object())
+                                                           .value("revision", std::string{}));
     if (unified) {
         if (!fitSharedExtra(*start, r, type, cp, structureSeed(d)))
             return;
@@ -659,16 +684,16 @@ void prepareExtraPlan(Dimension &d, int type, ChunkPos cp, ExtraPlan &r) {
                     *ptr->mBoundingBox = b;
             } else if (type == 2) {
                 int dy = r.floor - b.min.y;
-                bedrock_compat::moveBoundingBoxes(*start,dy);
+                bedrock_compat::moveBoundingBoxes(*start, dy);
             } else if (type == 5) {
                 int dy = (hi + 1) - b.min.y;
-                bedrock_compat::moveBoundingBoxes(*start,dy);
+                bedrock_compat::moveBoundingBoxes(*start, dy);
                 for (auto &ptr : *start->pieces)
                     for (auto &child : *static_cast<MonumentBuilding *>(ptr.get())->mChildPieces)
                         child->moveBoundingBox(0, dy, 0);
             } else if (type == 7) {
                 int dy = r.floor - b.min.y;
-                bedrock_compat::moveBoundingBoxes(*start,dy);
+                bedrock_compat::moveBoundingBoxes(*start, dy);
             }
             if (extraSurface(type) && type != 10 && type != 1 && type != 7)
                 r.terrain.pads.push_back({*start->boundingBox, r.floor - 1});
@@ -681,7 +706,7 @@ void prepareExtraPlan(Dimension &d, int type, ChunkPos cp, ExtraPlan &r) {
                             n == "minecraft:structure_block")
                             continue;
                         auto q = bedrock_compat::transform(*info.mPos, part.mSettings->mMirror,
-                                                                    part.mSettings->mRotation);
+                                                           part.mSettings->mRotation);
                         q.x += part.mTemplatePosition->x;
                         q.y += part.mTemplatePosition->y;
                         q.z += part.mTemplatePosition->z;
@@ -749,9 +774,9 @@ void prepareExtraPlan(Dimension &d, int type, ChunkPos cp, ExtraPlan &r) {
         }
         auto b = *start->boundingBox;
         bool underground = worldgen_rules::extraUnderground(type);
-        if (b.min.y < -58 || b.max.y > (planningTerrain.field()->generationHeight()-74) || (underground && b.max.y > surf.height - 10) ||
-            b.min.x < wx - s->radius * 16 || b.max.x > wx + s->radius * 16 || b.min.z < wz - s->radius * 16 ||
-            b.max.z > wz + s->radius * 16)
+        if (b.min.y < -58 || b.max.y > (planningTerrain.field()->generationHeight() - 74) ||
+            (underground && b.max.y > surf.height - 10) || b.min.x < wx - s->radius * 16 ||
+            b.max.x > wx + s->radius * 16 || b.min.z < wz - s->radius * 16 || b.max.z > wz + s->radius * 16)
             return;
         for (int z = b.min.z; z <= b.max.z; z += 16)
             for (int x = b.min.x; x <= b.max.x; x += 16) {
@@ -763,11 +788,10 @@ void prepareExtraPlan(Dimension &d, int type, ChunkPos cp, ExtraPlan &r) {
     } // legacy saved recipes
     auto b = *start->boundingBox;
     if (extraSurface(type)) {
-        int reach = villageReach()+28;
+        int reach = villageReach() + 28;
         uint seed = structureSeed(d);
         for (int z = villageCell(chunk(b.min.z - reach)); z <= villageCell(chunk(b.max.z + reach)); ++z)
-            for (int x = villageCell(chunk(b.min.x - reach)); x <= villageCell(chunk(b.max.x + reach));
-                 ++x) {
+            for (int x = villageCell(chunk(b.min.x - reach)); x <= villageCell(chunk(b.max.x + reach)); ++x) {
                 auto c = villageCandidate(x, z, seed);
                 auto &v = villagePlan(d, c, seed);
                 if (v.start &&
@@ -827,15 +851,14 @@ ExtraPlan &extraPlan(Dimension &d, int type, ChunkPos cp) {
         static ExtraPlan pending;
         return pending;
     }
-    return structureSession.planning.planExtra({type, cp.x, cp.z}, [&](ExtraPlan &plan) {
-        prepareExtraPlan(d, type, cp, plan);
-    });
+    return structureSession.planning.planExtra({type, cp.x, cp.z},
+                                               [&](ExtraPlan &plan) { prepareExtraPlan(d, type, cp, plan); });
 }
-std::vector<std::pair<int, ChunkPos>> nearbyExtra(ChunkPos cp, uint seed,int plantPadding=0) {
+std::vector<std::pair<int, ChunkPos>> nearbyExtra(ChunkPos cp, uint seed, int plantPadding = 0) {
     std::vector<std::pair<int, ChunkPos>> out;
     worldgen_rules::forNearbyExtraCandidate(
         {cp.x, cp.z}, seed, [](int) { return true; },
-        [&](auto const &s, auto c) { out.push_back({s.type, {c.x, c.z}}); },plantPadding);
+        [&](auto const &s, auto c) { out.push_back({s.type, {c.x, c.z}}); }, plantPadding);
     return out;
 }
 std::vector<BoundingBox> const &cityNeighbours(Dimension &d, StructureStart const &start, uint seed) {
@@ -865,21 +888,23 @@ VegetationPair &extraVegetationPair(ExtraPlan const &p) {
         if (vegetationPairs.size() >= 2)
             vegetationPairs.erase(vegetationPairs.begin());
         VegetationPair pair;
-        pair.normal =
-            std::make_unique<terrain_kernel::Generator>(planningTerrain.recipe(), std::vector<std::array<int, 4>>{}, true, planningTerrain.field());
+        pair.normal = std::make_unique<terrain_kernel::Generator>(
+            planningTerrain.recipe(), std::vector<std::array<int, 4>>{}, true, planningTerrain.field());
         std::vector<std::array<int, 4>> occupied;
         for (auto const &piece : *p.start->pieces) {
             if (auto area = piecePlantReservation(*piece))
                 occupied.push_back(*area);
         }
-        pair.reserved = std::make_unique<terrain_kernel::Generator>(planningTerrain.recipe(), occupied, true, planningTerrain.field());
+        pair.reserved = std::make_unique<terrain_kernel::Generator>(planningTerrain.recipe(), occupied, true,
+                                                                    planningTerrain.field());
         it = vegetationPairs.emplace(key, std::move(pair)).first;
     }
     return it->second;
 }
 void placeExtras(Dimension &d, BlockSource &blocks, ChunkPos cp,
                  std::vector<std::pair<int, ChunkPos>> const &candidates, uint seed, bool prefiltered) {
-    BoundingBox clip{{cp.x * 16, -64, cp.z * 16}, {cp.x * 16 + 15, (planningTerrain.field()->generationHeight()-65), cp.z * 16 + 15}};
+    BoundingBox clip{{cp.x * 16, -64, cp.z * 16},
+                     {cp.x * 16 + 15, (planningTerrain.field()->generationHeight() - 65), cp.z * 16 + 15}};
     for (auto const &[type, anchor] : candidates) {
         auto &p = extraPlan(d, type, anchor);
         if (!p.start)
@@ -1042,14 +1067,15 @@ void placeExtras(Dimension &d, BlockSource &blocks, ChunkPos cp,
                 void water(worldgen_rules::StructurePoint p, int layer) {
                     BlockPos q{p.x, p.y, p.z};
                     if (layer)
-                        bedrock_compat::setExtraBlockSimple(source,q, *waterBlock);
+                        bedrock_compat::setExtraBlockSimple(source, q, *waterBlock);
                     else
-                        bedrock_compat::setBlockNoUpdate(source,q, *waterBlock);
+                        bedrock_compat::setBlockNoUpdate(source, q, *waterBlock);
                 }
             } env{blocks};
             worldgen_rules::submergeStructure(
                 sharedBox(b), sharedBox(clip),
-                [](int x, int z) { return planningTerrain.field()->surface(x + 32768, z + 32768).water; }, env);
+                [](int x, int z) { return planningTerrain.field()->surface(x + 32768, z + 32768).water; },
+                env);
         }
         if (!auditPlanningStarts && worldgen_rules::extraPopulationRequired(type))
             queueStructureEntities(p.start, clip, extraNames[type], anchor, seed);
@@ -1057,6 +1083,7 @@ void placeExtras(Dimension &d, BlockSource &blocks, ChunkPos cp,
         for (auto const &piece : *p.start->pieces)
             piece->addHardcodedSpawnAreas(*ch);
         bedrock_compat::requestSave(*ch);
+#ifdef SHANHAI_DEV_TOOLS
         if (!auditPlanningStarts)
             terrain_runtime::DeferredDiagnosticLine(folder / "extra-placements.jsonl")
                 << J{{"family", extraNames[type]},
@@ -1070,5 +1097,6 @@ void placeExtras(Dimension &d, BlockSource &blocks, ChunkPos cp,
                                 .count()}}
                        .dump()
                 << '\n';
+#endif
     }
 }

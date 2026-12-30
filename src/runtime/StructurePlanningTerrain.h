@@ -22,8 +22,8 @@ class StructurePlanningTerrain {
     struct VillageSettings {
         int spacing, reach;
 
-        static VillageSettings from(Json const& recipe) {
-            auto const& config = recipe.at("config");
+        static VillageSettings from(Json const &recipe) {
+            auto const &config = recipe.at("config");
             return {worldgen_rules::configuredVillageSpacing(config.value("villageSpacing", 32)),
                     config.value("orderedVillages", 0) >= 1 ? worldgen_rules::OrderedVillageReach
                                                             : worldgen_rules::VillageReach};
@@ -36,7 +36,7 @@ class StructurePlanningTerrain {
         ContextPtr context;
         std::unique_ptr<Field> field;
 
-        void swap(World& other) noexcept {
+        void swap(World &other) noexcept {
             recipe.swap(other.recipe);
             biomeNames.swap(other.biomeNames);
             context.swap(other.context);
@@ -48,41 +48,43 @@ class StructurePlanningTerrain {
     std::atomic_bool liveUnbounded{false};
 
     struct Binding {
-        StructurePlanningTerrain const* owner;
-        Field* field;
-        Json const* recipe;
+        StructurePlanningTerrain const *owner;
+        Field *field;
+        Json const *recipe;
         ContextPtr context;
         VillageSettings village;
-        Binding const* previous;
+        Binding const *previous;
     };
     // Trivial TLS. The frames and their borrowed objects live on the native
     // caller's stack. No thread-exit cleanup refers to a closed world.
-    inline static thread_local Binding const* current = nullptr;
-    Binding const* binding() const noexcept {
-        auto* value = current;
+    inline static thread_local Binding const *current = nullptr;
+    Binding const *binding() const noexcept {
+        auto *value = current;
         while (value && value->owner != this)
             value = value->previous;
         return value;
     }
 
-public:
+  public:
     StructurePlanningTerrain() = default;
-    StructurePlanningTerrain(StructurePlanningTerrain const&) = delete;
-    StructurePlanningTerrain& operator=(StructurePlanningTerrain const&) = delete;
+    StructurePlanningTerrain(StructurePlanningTerrain const &) = delete;
+    StructurePlanningTerrain &operator=(StructurePlanningTerrain const &) = delete;
 
-    Field* field() const noexcept {
+    Field *field() const noexcept {
         auto active = binding();
         return active ? active->field : live.field.get();
     }
-    Json const& recipe() const noexcept {
+    Json const &recipe() const noexcept {
         auto active = binding();
         return active ? *active->recipe : live.recipe;
     }
-    ContextPtr const& context() const noexcept {
+    ContextPtr const &context() const noexcept {
         auto active = binding();
         return active ? active->context : live.context;
     }
-    std::vector<std::string> const& biomeNames() const noexcept { return live.biomeNames; }
+    std::vector<std::string> const &biomeNames() const noexcept {
+        return live.biomeNames;
+    }
     // The chunk admission predicate runs before acquiring a WorldTasks lease.
     // Its live path can read this flag even while the Field is being released.
     bool unbounded() const {
@@ -101,9 +103,9 @@ public:
     // Build in locals and publish the completed state before opening admission.
     // The Field and its cache identity see the historical rule snapshot, before
     // the adapter records effective village spacing and reach in its recipe.
-    template<class Report>
-    void open(Json nextRecipe, Json const& metadata, bool modern, std::filesystem::path const& regionalCache,
-              WorldTasks& tasks, Report&& report) {
+    template <class Report>
+    void open(Json nextRecipe, Json const &metadata, bool modern, std::filesystem::path const &regionalCache,
+              WorldTasks &tasks, Report &&report, ContextPtr const &regionalOwner = {}) {
         if (live.field)
             return;
         World next;
@@ -111,12 +113,12 @@ public:
         forest_capabilities::requireMatch(next.recipe, metadata);
         forest_capabilities::requireHost(metadata, modern);
         next.biomeNames = metadata.at("biomeNames").get<std::vector<std::string>>();
-        auto& rules = next.recipe["config"]["sharedRules"];
+        auto &rules = next.recipe["config"]["sharedRules"];
         auto savedRevision = rules.value("revision", std::string{});
         rules["source"] = "llbds";
         rules["revision"] = worldgen_rules::StructurePlanRevision;
         rules["villageSizeClasses"] = true;
-        next.context = std::make_shared<terrain_kernel::Context>();
+        next.context = std::make_shared<terrain_kernel::Context>(regionalOwner);
         next.context->storage(next.recipe, regionalCache);
         next.field = std::make_unique<Field>(next.recipe, next.context);
         bool unboundedWorld = next.field->unbounded();
@@ -148,25 +150,31 @@ public:
         std::optional<Json> auditRecipe;
         Binding frame;
         bool active = true;
-    public:
+
+      public:
         // Catalogs own their mutable Field across ticks. Bind it without moving
         // ownership or changing the effective recipe of an enclosing scope.
-        ScopedUse(StructurePlanningTerrain const& owner, Field& catalogField) noexcept
-            : frame{&owner, &catalogField, &owner.recipe(), owner.context(),
-                    {owner.villageSpacing(), owner.villageReach()}, current} {
+        ScopedUse(StructurePlanningTerrain const &owner, Field &catalogField) noexcept
+            : frame{&owner,
+                    &catalogField,
+                    &owner.recipe(),
+                    owner.context(),
+                    {owner.villageSpacing(), owner.villageReach()},
+                    current} {
             current = &frame;
         }
 
         // The audit may supply the live recipe or one borrowed from an outer
         // audit. Copy and validate it before linking this frame.
-        ScopedUse(StructurePlanningTerrain const& owner, Field& auditField, Json const& recipe,
-                  ContextPtr const& auditContext)
+        ScopedUse(StructurePlanningTerrain const &owner, Field &auditField, Json const &recipe,
+                  ContextPtr const &auditContext)
             : auditRecipe(recipe),
-              frame{&owner, &auditField, &*auditRecipe, auditContext, VillageSettings::from(*auditRecipe), current} {
+              frame{&owner, &auditField, &*auditRecipe, auditContext, VillageSettings::from(*auditRecipe),
+                    current} {
             current = &frame;
         }
-        ScopedUse(ScopedUse const&) = delete;
-        ScopedUse& operator=(ScopedUse const&) = delete;
+        ScopedUse(ScopedUse const &) = delete;
+        ScopedUse &operator=(ScopedUse const &) = delete;
         void restore() noexcept {
             if (active) {
                 assert(current == &frame);
@@ -174,7 +182,9 @@ public:
                 active = false;
             }
         }
-        ~ScopedUse() { restore(); }
+        ~ScopedUse() {
+            restore();
+        }
     };
 };
 } // namespace terrain_runtime

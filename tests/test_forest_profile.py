@@ -4,6 +4,16 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from forest_profile import enable, palette
 
 class ForestProfileTest(unittest.TestCase):
+    def test_2660_uses_modern_recipe_without_downgrading_structure_rules(self):
+        from build_streaming_seed import finish_recipe
+        def recipe(line):
+            data = {"config": {"stoneForest": {}, "cave": {}, "cliffs": {}}, "seedManifest": {}}
+            finish_recipe(data, line)
+            return data
+        self.assertEqual(recipe("26.60"), recipe("26.51"))
+        self.assertEqual(recipe("26.60")["config"]["structureLandscapeRevision"], 1)
+        self.assertNotIn("structureLandscapeRevision", recipe("26.20")["config"])
+
     def test_old_recipe_exact_prefix(self):
         old=palette({'config':{}})
         self.assertEqual((len(old['palette']),len(old['biomeNames'])),(179,58))

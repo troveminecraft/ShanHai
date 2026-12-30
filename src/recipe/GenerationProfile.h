@@ -12,7 +12,7 @@ using Json = nlohmann::json;
 // Never serialize it into the world or use its layout as a cache identity.
 // Keep the legacy parser's prefix, stoi and exception semantics: host admission
 // separately decides which complete version strings are supported.
-inline int kernelRevision(Json const& data) {
+inline int kernelRevision(Json const &data) {
     auto version = data.value("version", std::string{});
     constexpr std::string_view prefix = "karma-terrain-2.";
     return version.starts_with(prefix) ? std::stoi(version.substr(prefix.size())) : 0;
@@ -26,27 +26,37 @@ struct ForestFeatures {
     bool enabled, dappled, basinMangroves, canopy, natural;
     CherryShape cherryShape;
 
-    explicit ForestFeatures(Json const& data)
-        : capability(forest_capabilities::recipe(data)),
-          enabled(forest_capabilities::enabled(capability)),
+    explicit ForestFeatures(Json const &data)
+        : capability(forest_capabilities::recipe(data)), enabled(forest_capabilities::enabled(capability)),
           dappled(forest_capabilities::dappled(capability)),
           basinMangroves(enabled && data.at("config").value("forestEcologyRevision", 0) >= 2),
           canopy(enabled && data.at("config").value("forestEcologyRevision", 0) >= 3),
           natural(canopy && data.at("config").value("naturalForestRevision", 0) >= 1),
           cherryShape(readCherry(data.at("config").value("cherryRevision", 0))) {}
 
-    bool branchingCherry() const { return cherryShape >= CherryShape::Branching; }
-    bool naturalCherry() const { return cherryShape >= CherryShape::Natural; }
-    bool raisedCherryCenter() const { return cherryShape >= CherryShape::RaisedCenter; }
+    bool branchingCherry() const {
+        return cherryShape >= CherryShape::Branching;
+    }
+    bool naturalCherry() const {
+        return cherryShape >= CherryShape::Natural;
+    }
+    bool raisedCherryCenter() const {
+        return cherryShape >= CherryShape::RaisedCenter;
+    }
     // Habitat reservation additionally requires the canopy profile. Ordinary
     // cherry models historically read cherryRevision independently of it.
-    bool reservesCherryCore() const { return canopy && branchingCherry(); }
+    bool reservesCherryCore() const {
+        return canopy && branchingCherry();
+    }
 
-private:
+  private:
     static CherryShape readCherry(int revision) {
-        if (revision >= 4) return CherryShape::RaisedCenter;
-        if (revision >= 3) return CherryShape::Natural;
-        if (revision >= 2) return CherryShape::Branching;
+        if (revision >= 4)
+            return CherryShape::RaisedCenter;
+        if (revision >= 3)
+            return CherryShape::Natural;
+        if (revision >= 2)
+            return CherryShape::Branching;
         return CherryShape::Legacy;
     }
 };
@@ -60,11 +70,9 @@ struct TerrainFeatures {
     bool gentleVolcano, irregularMagma, continuousMagma, volcanicGeology;
     bool clusteredPools, stoneRimPools, wetlands, largeStoneForest;
 
-    explicit TerrainFeatures(Json const& c)
-        : seaLevel(c.value("seaLevel", 31)),
-          generatedMaxYExclusive(c.value("generatedMaxYExclusive", 320)),
-          mountainPeakY(c.value("mountainPeakY", 0)),
-          elevatedLandscape(c.value("landscapeRevision", 0) >= 2),
+    explicit TerrainFeatures(Json const &c)
+        : seaLevel(c.value("seaLevel", 31)), generatedMaxYExclusive(c.value("generatedMaxYExclusive", 320)),
+          mountainPeakY(c.value("mountainPeakY", 0)), elevatedLandscape(c.value("landscapeRevision", 0) >= 2),
           elevationVariants(c.value("elevationRevision", 0) >= 1),
           landformRefresh(c.value("elevationRevision", 0) >= 2),
           broadBasins(c.value("basinRevision", 0) >= 3),
@@ -75,9 +83,9 @@ struct TerrainFeatures {
           headwardWaterways(c.value("waterfallRevision", 0) >= 1),
           raisedSnowline(c.value("mountainSnowline", 0) >= 1),
           raisedEcology(c.value("mountainEcology", 0) >= 1),
-          weatheredMountains(c.value("mountainErosion", 0) >= 1),
-          cliffTrees(c.value("cliffTrees", 0) >= 1),
-          regionalPlateaus(c.value("regionalPlateaus", 0) == 1 && generatedMaxYExclusive == 512 && mountainPeakY == 480),
+          weatheredMountains(c.value("mountainErosion", 0) >= 1), cliffTrees(c.value("cliffTrees", 0) >= 1),
+          regionalPlateaus(c.value("regionalPlateaus", 0) == 1 && generatedMaxYExclusive == 512 &&
+                           mountainPeakY == 480),
           completedBiomes(c.value("completedBiomes", 0) == 1),
           regionalBadlands(c.value("badlandsRegions", 0) >= 1),
           raisedBadlands(c.value("badlandsRegions", 0) >= 2),
@@ -87,9 +95,9 @@ struct TerrainFeatures {
           continuousMagma(c.value("volcanoRevision", 0) == 3),
           volcanicGeology(irregularMagma || continuousMagma || c.value("volcanoRevision", 0) == 2),
           clusteredPools(c.value("smallPoolsVersion", 0) >= 2),
-          stoneRimPools(c.value("smallPoolsVersion", 0) >= 3),
-          wetlands(c.value("wetlandsEnabled", true)),
-          largeStoneForest(c.contains("stoneForest") ? c.at("stoneForest").value("largeEnabled", true) : true) {}
+          stoneRimPools(c.value("smallPoolsVersion", 0) >= 3), wetlands(c.value("wetlandsEnabled", true)),
+          largeStoneForest(c.contains("stoneForest") ? c.at("stoneForest").value("largeEnabled", true)
+                                                     : true) {}
 };
 
 struct CaveFeatures {
@@ -98,31 +106,38 @@ struct CaveFeatures {
     bool undergroundEcology, biomes, habitatRefinement, oreProfiles, stoneForestFalls;
     bool raisedHeight, uplandNetworks, highMountainUnderground, irregularMegaHalls;
 
-    CaveFeatures(Json const& c, int revision, int generatedMaxYExclusive)
+    CaveFeatures(Json const &c, int revision, int generatedMaxYExclusive)
         : algorithm(readAlgorithm(c.value("algorithm", std::string{}))),
           continuousSampling(c.value("continuousSampling", 0) == 1),
-          boundedAquifers(c.value("boundedAquifers", 0) == 1),
-          deepLava(c.value("deepLava", 0) == 1),
+          boundedAquifers(c.value("boundedAquifers", 0) == 1), deepLava(c.value("deepLava", 0) == 1),
           largeHalls(c.value("largeHalls", 0) == 1),
-          undergroundEcology(c.value("undergroundEcology", 0) == 1),
-          biomes(c.value("caveBiomes", 0) == 1),
+          undergroundEcology(c.value("undergroundEcology", 0) == 1), biomes(c.value("caveBiomes", 0) == 1),
           habitatRefinement(c.value("habitatRefinement", 0) == 1),
-          oreProfiles(c.value("oreProfiles", 0) == 1),
-          stoneForestFalls(c.value("stoneForestFalls", 0) == 1),
+          oreProfiles(c.value("oreProfiles", 0) == 1), stoneForestFalls(c.value("stoneForestFalls", 0) == 1),
           raisedHeight(c.value("raisedCaveHeight", 0) == 1),
           uplandNetworks(c.value("uplandNetworks", 0) == 1),
-          highMountainUnderground(generatedMaxYExclusive == 512 && c.value("highMountainUnderground", 0) == 1),
+          highMountainUnderground(generatedMaxYExclusive == 512 &&
+                                  c.value("highMountainUnderground", 0) == 1),
           irregularMegaHalls(revision >= 176 || c.value("irregularMegaHalls", false)) {}
 
-    bool finiteSystems() const { return algorithm == CaveAlgorithm::FiniteKarst; }
-    bool groupedCaverns() const { return algorithm == CaveAlgorithm::CavernGroups; }
-    bool connected() const { return algorithm != CaveAlgorithm::Density; }
+    bool finiteSystems() const {
+        return algorithm == CaveAlgorithm::FiniteKarst;
+    }
+    bool groupedCaverns() const {
+        return algorithm == CaveAlgorithm::CavernGroups;
+    }
+    bool connected() const {
+        return algorithm != CaveAlgorithm::Density;
+    }
 
-private:
+  private:
     static CaveAlgorithm readAlgorithm(std::string_view name) {
-        if (name == "finite-karst-v2") return CaveAlgorithm::FiniteKarst;
-        if (name == "bounded-cavern-groups-v3") return CaveAlgorithm::CavernGroups;
-        if (name == "connected-passages-v1") return CaveAlgorithm::ConnectedPassages;
+        if (name == "finite-karst-v2")
+            return CaveAlgorithm::FiniteKarst;
+        if (name == "bounded-cavern-groups-v3")
+            return CaveAlgorithm::CavernGroups;
+        if (name == "connected-passages-v1")
+            return CaveAlgorithm::ConnectedPassages;
         // Preserve the old density fallback, including unrecognized strings.
         return CaveAlgorithm::Density;
     }
@@ -135,10 +150,11 @@ struct RiverFeatures {
     bool localBeds = false, progressiveBeds = false, deepMainstemBeds = false;
     bool naturalBankSlope = false, gradedJunctionBeds = false;
 
-    explicit RiverFeatures(Json const& data) {
-        if (!data.contains("rivers")) return;
+    explicit RiverFeatures(Json const &data) {
+        if (!data.contains("rivers"))
+            return;
         present = true;
-        auto const& rivers = data.at("rivers");
+        auto const &rivers = data.at("rivers");
         fittedBanks = rivers.contains("mainstems");
         treeSubstrates = rivers.value("treeSubstrates", false);
         int bankRevision = rivers.value("cutBanks", 0);
@@ -169,18 +185,16 @@ struct HistoricalFeatures {
         : fracturedGlaciers(revision >= 162), refinedGlaciers(revision >= 163),
           slantedGlaciers(revision >= 164), smallIce(revision >= 165),
           continuousGlacierBodies(revision >= 166), glacierEcology(revision >= 167),
-          glacierWetlands(revision >= 168), snowRifts(revision >= 171),
-          thinSnowRifts(revision >= 172), closedIceRifts(revision >= 173),
-          bedrockIceRifts(revision >= 174), oreBoundaryAir(revision >= 175),
-          landscapeDetails(revision >= 176), finalTerrainOres(revision >= 177),
-          vanillaOres(revision >= 178), rootedTreeSoil(revision >= 179),
-          gradedSeaBeds(revision >= 180), erodedSeaShores(revision >= 181),
-          integratedVolcano(revision >= 182), legacyStructures(revision < 183),
-          forestDesign(revision >= 186), caveDesign(revision >= 186),
-          cavernLavaBand(revision >= 189), cavernChasms(revision >= 193), sealedFluids(revision >= 190),
-          gradualIceEcotone(revision >= 193), blendedIceEdges(revision >= 177),
+          glacierWetlands(revision >= 168), snowRifts(revision >= 171), thinSnowRifts(revision >= 172),
+          closedIceRifts(revision >= 173), bedrockIceRifts(revision >= 174), oreBoundaryAir(revision >= 175),
+          landscapeDetails(revision >= 176), finalTerrainOres(revision >= 177), vanillaOres(revision >= 178),
+          rootedTreeSoil(revision >= 179), gradedSeaBeds(revision >= 180), erodedSeaShores(revision >= 181),
+          integratedVolcano(revision >= 182), legacyStructures(revision < 183), forestDesign(revision >= 186),
+          caveDesign(revision >= 186), cavernLavaBand(revision >= 189), cavernChasms(revision >= 193),
+          sealedFluids(revision >= 190), gradualIceEcotone(revision >= 193), blendedIceEdges(revision >= 177),
           fieldGlacierEcology(glacierWetlands || completeVersion == "karma-terrain-2.167.0-native-agent-a"),
-          continuousIceEdges(fieldGlacierEcology || completeVersion == "karma-terrain-2.166.0-native-agent-a") {}
+          continuousIceEdges(fieldGlacierEcology ||
+                             completeVersion == "karma-terrain-2.166.0-native-agent-a") {}
 };
 
 struct SurfaceFeatures {
@@ -189,14 +203,13 @@ struct SurfaceFeatures {
     bool uplandWaterways, waterfallSources, wideWaterfallSources, riverBankSurvey, riverBranches;
     double glacierHaloBlocks;
 
-    explicit SurfaceFeatures(Json const& c)
+    explicit SurfaceFeatures(Json const &c)
         : groundFeatures(c.value("groundFeatureRevision", 0) >= 1),
           glacierCliffSkin(c.value("glacierCliffSkin", 0) >= 1),
           glacierBody(c.value("glacierBodyRevision", 0) >= 1),
           uplandGlaciers(c.value("glacierAltitudeRevision", 0) >= 1),
           glacierEcology(c.value("glacierEcologyRevision", 0) >= 1),
-          tallIceSpires(c.value("tallIceSpires", false)),
-          snowPlantLayers(c.value("snowPlantLayers", 0) >= 1),
+          tallIceSpires(c.value("tallIceSpires", false)), snowPlantLayers(c.value("snowPlantLayers", 0) >= 1),
           surfaceMoss(c.value("surfaceMoss", 0) == 2),
           snowUpdate(c.contains("snowUpdate") && c.at("snowUpdate").value("enabled", false)),
           uplandWaterways(c.value("uplandWaterways", 0) >= 1),
@@ -208,7 +221,7 @@ struct SurfaceFeatures {
 };
 
 class GenerationProfile {
-public:
+  public:
     int const revision;
     TerrainFeatures const terrain;
     ForestFeatures const forest;
@@ -217,10 +230,9 @@ public:
     HistoricalFeatures const historical;
     SurfaceFeatures const surface;
 
-    explicit GenerationProfile(Json const& data)
+    explicit GenerationProfile(Json const &data)
         : revision(kernelRevision(data)), terrain(data.at("config")), forest(data),
-          cave(data.at("config").at("cave"), revision, terrain.generatedMaxYExclusive),
-          river(data), historical(revision, data.value("version", std::string{})),
-          surface(data.at("config")) {}
+          cave(data.at("config").at("cave"), revision, terrain.generatedMaxYExclusive), river(data),
+          historical(revision, data.value("version", std::string{})), surface(data.at("config")) {}
 };
 } // namespace terrain_recipe

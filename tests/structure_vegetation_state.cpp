@@ -6,8 +6,9 @@
 #include <thread>
 
 namespace {
-void check(bool value, char const* why) {
-    if (!value) throw std::runtime_error(why);
+void check(bool value, char const *why) {
+    if (!value)
+        throw std::runtime_error(why);
 }
 using Buffer = std::vector<uint16_t>;
 using Pair = std::pair<Buffer, Buffer>;
@@ -15,9 +16,10 @@ using Results = std::vector<Pair>;
 using State = terrain_runtime::StructureVegetationState;
 }
 
-int main(int argc, char** argv) {
+int main(int argc, char **argv) {
     try {
-        if (argc != 2) throw std::runtime_error("expected native-input.json");
+        if (argc != 2)
+            throw std::runtime_error("expected native-input.json");
         terrain_kernel::J recipe;
         std::ifstream(argv[1]) >> recipe;
         std::vector<std::pair<int, int>> chunks{{-32, -58}, {-31, -58}, {22, 177}};
@@ -34,7 +36,7 @@ int main(int argc, char** argv) {
             for (auto [x, z] : chunks) {
                 auto before = normal.vegetationChunk(x, z);
                 Results rows;
-                for (auto const& areas : groups) {
+                for (auto const &areas : groups) {
                     terrain_kernel::Generator reserved(recipe, areas, true, &field, &normal);
                     rows.emplace_back(before, reserved.vegetationChunk(x, z));
                 }
@@ -49,11 +51,12 @@ int main(int argc, char** argv) {
             for (auto [x, z] : chunks) {
                 Results rows;
                 auto count = state.filterChunk(recipe, context, x, z, groups,
-                    [&](auto const& before, auto const& after) {
-                        check(std::this_thread::get_id() == caller, "native writer moved to a different thread");
-                        rows.emplace_back(before, after);
-                        return 1u;
-                    });
+                                               [&](auto const &before, auto const &after) {
+                                                   check(std::this_thread::get_id() == caller,
+                                                         "native writer moved to a different thread");
+                                                   rows.emplace_back(before, after);
+                                                   return 1u;
+                                               });
                 check(count == groups.size(), "reservation application count or order changed");
                 result.push_back(std::move(rows));
             }
@@ -61,15 +64,20 @@ int main(int argc, char** argv) {
         };
         auto first = std::async(std::launch::async, run);
         auto second = std::async(std::launch::async, run);
-        check(first.get() == expected && second.get() == expected, "parallel workers changed vegetation buffers");
+        check(first.get() == expected && second.get() == expected,
+              "parallel workers changed vegetation buffers");
         check(state.metrics.jobs == chunks.size() * 2, "prefill work accounting changed");
         bool invoked = false;
-        check(state.filterChunk(recipe, context, 0, 0, {}, [&](auto const&, auto const&) {
-                  invoked = true; return 1u;
-              }) == 0 && !invoked && state.metrics.jobs == chunks.size() * 2,
+        check(state.filterChunk(recipe, context, 0, 0, {},
+                                [&](auto const &, auto const &) {
+                                    invoked = true;
+                                    return 1u;
+                                }) == 0 &&
+                  !invoked && state.metrics.jobs == chunks.size() * 2,
               "empty reservations unexpectedly allocated work");
         state.markFiltered(-1, 2);
-        check(state.consumeFiltered(-1, 2) && !state.consumeFiltered(-1, 2), "completion hint was not one-use");
+        check(state.consumeFiltered(-1, 2) && !state.consumeFiltered(-1, 2),
+              "completion hint was not one-use");
         state.markFiltered(4, -7, [] { throw std::runtime_error("diagnostic formatting failed"); });
         check(state.metrics.prefillDiagnosticFailures == 1 && state.consumeFiltered(4, -7),
               "optional diagnostics failed a completed native volume");
@@ -80,15 +88,17 @@ int main(int argc, char** argv) {
         state.clearAfterDrain();
         check(!state.consumeFiltered(9, -9), "world close retained a completion hint");
         std::vector<State::Areas> cached;
-        check(!state.reservationCache().get({{-2, 0, 0}}, 0, 0, cached), "world close retained a reservation");
+        check(!state.reservationCache().get({{-2, 0, 0}}, 0, 0, cached),
+              "world close retained a reservation");
         state.metrics.reset();
         check(state.metrics.prefillDiagnosticFailures == 0 && state.metrics.completionHintMisses == 0,
               "world activation retained prefill recovery counters");
         check(run() == expected && state.metrics.jobs == chunks.size(), "worker reset changed generation");
         state.clearAfterDrain();
-        std::cout << "structure vegetation state matches sequential buffers and preserves native callback thread\n";
+        std::cout
+            << "structure vegetation state matches sequential buffers and preserves native callback thread\n";
         return 0;
-    } catch (std::exception const& error) {
+    } catch (std::exception const &error) {
         std::cerr << error.what() << '\n';
         return 1;
     }

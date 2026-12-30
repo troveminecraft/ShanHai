@@ -15,13 +15,15 @@
 namespace {
 using namespace std::chrono_literals;
 using Value = std::shared_ptr<int const>;
-void check(bool value, char const* why) {
-    if (!value) throw std::runtime_error(why);
+void check(bool value, char const *why) {
+    if (!value)
+        throw std::runtime_error(why);
 }
-template<class Predicate> bool eventually(Predicate predicate) {
+template <class Predicate> bool eventually(Predicate predicate) {
     auto deadline = std::chrono::steady_clock::now() + 5s;
     do {
-        if (predicate()) return true;
+        if (predicate())
+            return true;
         std::this_thread::yield();
     } while (std::chrono::steady_clock::now() < deadline);
     return false;
@@ -29,34 +31,47 @@ template<class Predicate> bool eventually(Predicate predicate) {
 struct Release {
     std::latch gate{1};
     bool released = false;
-    void open() { if (!released) { released = true; gate.count_down(); } }
-    ~Release() { open(); }
+    void open() {
+        if (!released) {
+            released = true;
+            gate.count_down();
+        }
+    }
+    ~Release() {
+        open();
+    }
 };
 struct Failure : std::runtime_error {
     Value identity;
-    explicit Failure(Value value) : std::runtime_error("injected producer failure"), identity(std::move(value)) {}
+    explicit Failure(Value value)
+        : std::runtime_error("injected producer failure"), identity(std::move(value)) {}
 };
 struct WaitObservation {
-    std::atomic_uint joins = 0, capacities = 0, completedJoins = 0, completedCapacities = 0, exceptionalJoins = 0;
+    std::atomic_uint joins = 0, capacities = 0, completedJoins = 0, completedCapacities = 0,
+                     exceptionalJoins = 0;
 };
 struct ObservedWait {
-    WaitObservation& observed;
+    WaitObservation &observed;
     terrain_runtime::ChunkRequestWait kind;
     int exceptions = std::uncaught_exceptions();
-    ObservedWait(WaitObservation& value, terrain_runtime::ChunkRequestWait wait) noexcept
+    ObservedWait(WaitObservation &value, terrain_runtime::ChunkRequestWait wait) noexcept
         : observed(value), kind(wait) {
-        if (kind == terrain_runtime::ChunkRequestWait::Join) ++observed.joins;
-        else ++observed.capacities;
+        if (kind == terrain_runtime::ChunkRequestWait::Join)
+            ++observed.joins;
+        else
+            ++observed.capacities;
     }
     ~ObservedWait() noexcept {
         if (kind == terrain_runtime::ChunkRequestWait::Join) {
             ++observed.completedJoins;
-            if (std::uncaught_exceptions() > exceptions) ++observed.exceptionalJoins;
-        } else ++observed.completedCapacities;
+            if (std::uncaught_exceptions() > exceptions)
+                ++observed.exceptionalJoins;
+        } else
+            ++observed.completedCapacities;
     }
-    ObservedWait(ObservedWait const&) = delete;
-    ObservedWait(ObservedWait&&) = delete;
-    ObservedWait& operator=(ObservedWait const&) = delete;
+    ObservedWait(ObservedWait const &) = delete;
+    ObservedWait(ObservedWait &&) = delete;
+    ObservedWait &operator=(ObservedWait const &) = delete;
 };
 
 void coalescedRequests() {
@@ -67,24 +82,33 @@ void coalescedRequests() {
     std::atomic_uint computed = 0;
     auto owner = std::async(std::launch::async, [&] {
         return requests.compute(9, [&] {
-            ++computed; entered.count_down(); release.gate.wait(); return expected;
+            ++computed;
+            entered.count_down();
+            release.gate.wait();
+            return expected;
         });
     });
     entered.wait();
     constexpr int Count = 6;
     std::barrier begin(Count + 1);
     std::vector<std::future<Value>> joining;
-    for (int i = 0; i < Count; ++i) joining.push_back(std::async(std::launch::async, [&] {
-        begin.arrive_and_wait();
-        return requests.compute(9, [&] { ++computed; return std::make_shared<int const>(-1); });
-    }));
+    for (int i = 0; i < Count; ++i)
+        joining.push_back(std::async(std::launch::async, [&] {
+            begin.arrive_and_wait();
+            return requests.compute(9, [&] {
+                ++computed;
+                return std::make_shared<int const>(-1);
+            });
+        }));
     begin.arrive_and_wait();
     bool joined = eventually([&] { return requests.snapshot().joins == Count; });
     release.open();
     check(owner.get() == expected, "owner changed the chunk result");
-    for (auto& result : joining) check(result.get() == expected, "same-key waiter did not reuse owner's result");
+    for (auto &result : joining)
+        check(result.get() == expected, "same-key waiter did not reuse owner's result");
     auto state = requests.snapshot();
-    check(joined && computed == 1 && state.owners == 1 && state.joins == Count && state.active == 0 && state.callers == 0,
+    check(joined && computed == 1 && state.owners == 1 && state.joins == Count && state.active == 0 &&
+              state.callers == 0,
           "same key had more than one producer or leaked an in-flight request");
 }
 
@@ -92,7 +116,8 @@ std::pair<uint64_t, uint64_t> oldShardCollision() {
     std::array<std::optional<uint64_t>, 4096> seen{};
     for (uint64_t key = 0; key <= seen.size(); ++key) {
         auto bucket = terrain_cache::MixedShard{}(key) % seen.size();
-        if (seen[bucket]) return {*seen[bucket], key};
+        if (seen[bucket])
+            return {*seen[bucket], key};
         seen[bucket] = key;
     }
     throw std::runtime_error("pigeonhole collision setup failed");
@@ -106,7 +131,9 @@ void independentRequests() {
     Release release;
     auto first = std::async(std::launch::async, [&] {
         return requests.compute(firstKey, [&] {
-            entered.count_down(); release.gate.wait(); return std::make_shared<int const>(1);
+            entered.count_down();
+            release.gate.wait();
+            return std::make_shared<int const>(1);
         });
     });
     entered.wait();
@@ -123,18 +150,25 @@ void independentRequests() {
 void failedRequestsAndCapacity() {
     terrain_runtime::ChunkRequests<int, 1> requests;
     WaitObservation observation;
-    auto observe = [&](terrain_runtime::ChunkRequestWait kind) noexcept { return ObservedWait(observation, kind); };
+    auto observe = [&](terrain_runtime::ChunkRequestWait kind) noexcept {
+        return ObservedWait(observation, kind);
+    };
     std::latch entered{1};
     Release release;
     auto marker = std::make_shared<int const>(55);
     auto receiveFailure = [&](auto producer) -> Value {
-        try { requests.compute(7, producer, observe); }
-        catch (Failure const& error) { return error.identity; }
+        try {
+            requests.compute(7, producer, observe);
+        } catch (Failure const &error) {
+            return error.identity;
+        }
         throw std::runtime_error("expected producer exception missing");
     };
     auto owner = std::async(std::launch::async, [&] {
         return receiveFailure([&]() -> Value {
-            entered.count_down(); release.gate.wait(); throw Failure(marker);
+            entered.count_down();
+            release.gate.wait();
+            throw Failure(marker);
         });
     });
     entered.wait();
@@ -142,19 +176,23 @@ void failedRequestsAndCapacity() {
         return requests.compute(8, [] { return std::make_shared<int const>(8); }, observe);
     });
     bool waited = eventually([&] { return requests.snapshot().capacityWaits == 1; });
-    auto joined = std::async(std::launch::async, [&] {
-        return receiveFailure([] { return std::make_shared<int const>(-1); });
-    });
+    auto joined = std::async(std::launch::async,
+                             [&] { return receiveFailure([] { return std::make_shared<int const>(-1); }); });
     bool coalescedWhileFull = eventually([&] { return requests.snapshot().joins == 1; });
     auto full = requests.snapshot();
     bool rejectedClear = false;
-    try { requests.clearAfterDrain(); } catch (std::logic_error const&) { rejectedClear = true; }
+    try {
+        requests.clearAfterDrain();
+    } catch (std::logic_error const &) {
+        rejectedClear = true;
+    }
     release.open();
     check(owner.get() == marker && joined.get() == marker, "waiters received a different producer exception");
     check(*waitingForCapacity.get() == 8, "failed owner did not release capacity");
     check(waited && coalescedWhileFull && rejectedClear && full.active == 1 && full.peak == 1,
           "capacity bound, full-capacity coalescing or drain guard failed");
-    check(*requests.compute(7, [] { return std::make_shared<int const>(99); }, observe) == 99,
+    check(*requests.compute(
+              7, [] { return std::make_shared<int const>(99); }, observe) == 99,
           "failed request prevented a later retry");
     auto final = requests.snapshot();
     check(final.active == 0 && final.callers == 0 && final.owners == 3 && final.joins == 1 && final.peak == 1,
@@ -171,7 +209,8 @@ void failedRequestsAndCapacity() {
 void uncontendedObservation() {
     terrain_runtime::ChunkRequests<int> requests;
     WaitObservation observation;
-    auto value = requests.compute(1, [] { return std::make_shared<int const>(4); },
+    auto value = requests.compute(
+        1, [] { return std::make_shared<int const>(4); },
         [&](terrain_runtime::ChunkRequestWait kind) noexcept { return ObservedWait(observation, kind); });
     check(*value == 4 && observation.joins == 0 && observation.capacities == 0,
           "producer execution was recorded as waiting");
@@ -186,7 +225,9 @@ void shutdownWhileWaiting() {
     auto owner = std::async(std::launch::async, [&] {
         auto admitted = tasks.enter();
         return requests.compute(1, [&] {
-            entered.count_down(); release.gate.wait(); return std::make_shared<int const>(11);
+            entered.count_down();
+            release.gate.wait();
+            return std::make_shared<int const>(11);
         });
     });
     entered.wait();
@@ -199,7 +240,8 @@ void shutdownWhileWaiting() {
         return requests.compute(2, [] { return std::make_shared<int const>(22); });
     });
     bool waiting = eventually([&] {
-        auto s = requests.snapshot(); return s.joins == 1 && s.capacityWaits == 1;
+        auto s = requests.snapshot();
+        return s.joins == 1 && s.capacityWaits == 1;
     });
     auto closing = std::async(std::launch::async, [&] {
         tasks.closeAndWait();
@@ -224,7 +266,9 @@ void separateWorldsAndRecursion() {
     Release release;
     auto first = std::async(std::launch::async, [&] {
         return firstWorld.compute(3, [&] {
-            entered.count_down(); release.gate.wait(); return std::make_shared<int const>(10);
+            entered.count_down();
+            release.gate.wait();
+            return std::make_shared<int const>(10);
         });
     });
     entered.wait();
@@ -233,14 +277,17 @@ void separateWorldsAndRecursion() {
     });
     bool independent = second.wait_for(5s) == std::future_status::ready;
     release.open();
-    check(independent && *first.get() == 10 && *second.get() == 20, "worlds shared a pending result or capacity");
+    check(independent && *first.get() == 10 && *second.get() == 20,
+          "worlds shared a pending result or capacity");
     for (uint64_t nested : {4u, 5u}) {
         bool rejected = false;
         try {
             firstWorld.compute(4, [&] {
                 return firstWorld.compute(nested, [] { return std::make_shared<int const>(-1); });
             });
-        } catch (std::logic_error const&) { rejected = true; }
+        } catch (std::logic_error const &) {
+            rejected = true;
+        }
         check(rejected && firstWorld.snapshot().active == 0 && firstWorld.snapshot().callers == 0,
               "recursive producer did not fail safely before waiting");
     }
@@ -259,9 +306,10 @@ int main() {
         shutdownWhileWaiting();
         uncontendedObservation();
         separateWorldsAndRecursion();
-        std::cout << "same-key coalescing, collision independence, exception retry, capacity, world isolation and recursion passed\n";
+        std::cout
+            << "same-key coalescing, collision independence, exception retry, capacity, world isolation and recursion passed\n";
         return 0;
-    } catch (std::exception const& error) {
+    } catch (std::exception const &error) {
         std::cerr << error.what() << '\n';
         return 1;
     }

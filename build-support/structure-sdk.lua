@@ -15,7 +15,7 @@ function shanhai_structure_sdk_overlay(target)
         : mBlockSource(source), mWorldGenContext(context), mBlockSimpleIsAllowed(true) {}
 ]]
     source = source:sub(1, first - 1) .. replacement .. source:sub(last + 1)
-    local directory = path.join(target:autogendir(), "sdk-overlay-26.51.9")
+    local directory = path.join(target:autogendir(), "sdk-overlay-" .. (get_config("game_line") or "26.51"))
     os.mkdir(path.directory(path.join(directory, relative)))
     io.writefile(path.join(directory, relative), source)
     -- These native constructors were inlined, but the factories and virtual
@@ -51,9 +51,31 @@ function shanhai_structure_sdk_overlay(target)
     source = source:gsub("virtual ::std::string getTitleText%(%) const;", "virtual ::std::string getTitleText() const { return {}; }")
     local replacement = field:sub(1, -2) .. " = ProgressHandlerType::Generic;"
     source = source:sub(1, first - 1) .. replacement .. source:sub(last + 1)
-    local directory = path.join(target:autogendir(), "sdk-overlay-26.51.9")
+    local directory = path.join(target:autogendir(), "sdk-overlay-" .. (get_config("game_line") or "26.51"))
     os.mkdir(path.directory(path.join(directory, relative)))
     io.writefile(path.join(directory, relative), source)
+    end
+    if get_config("game_line") == "26.60" and target:name() == "karma-worldgen-client" then
+        -- These three operations are inline in the client. TypedStorage owns
+        -- the strings/vector. Preserve layout and use their value semantics.
+        local function member(file, edits)
+            local h = io.readfile(path.join(sdk, "include", file))
+            for before, after in pairs(edits) do
+                local a, b = h:find(before, 1, true)
+                assert(a and not h:find(before, b+1, true), "SDK member mismatch " .. before)
+                h = h:sub(1,a-1) .. after .. h:sub(b+1)
+            end
+            os.mkdir(path.directory(path.join(directory, file)))
+            io.writefile(path.join(directory, file), h)
+        end
+        member("mc/network/packet/AvailableCommandsPacketPayload.h", {
+            ["MCNAPI EnumData(::AvailableCommandsPacketPayload::EnumData const&);"] = "EnumData(EnumData const&) = default;"
+        })
+        member("mc/server/commands/AutoCompleteOption.h", {
+            ["MCNAPI ~AutoCompleteOption();"] = "~AutoCompleteOption() = default;",
+            ["MCNAPI ::AutoCompleteOption& operator=(::AutoCompleteOption&&);"] =
+                "AutoCompleteOption& operator=(AutoCompleteOption&&) = default;"
+        })
     end
     target:add("includedirs", directory)
 end

@@ -12,7 +12,7 @@ std::shared_ptr<Instance> generateStart(Catalog const &index, Dimension &dim, Se
         }
     if (choices.size() == 1) {
         auto instance = withModernContext(pools, index.seed, cp, access, [&](auto &ctx) {
-            return choices.front()->mStructure->generate(ctx);
+            return generateModernStructure(*choices.front()->mStructure, ctx);
         });
         return instance && modernValid(*instance) ? instance : nullptr;
     }
@@ -29,7 +29,7 @@ std::shared_ptr<Instance> generateStart(Catalog const &index, Dimension &dim, Se
                                      auto *choice = *it;
                                      auto instance =
                                          withModernContext(pools, index.seed, cp, access, [&](auto &ctx) {
-                                             return choice->mStructure->generate(ctx);
+                                             return generateModernStructure(*choice->mStructure, ctx);
                                          });
                                      if (instance && modernValid(*instance))
                                          return instance;
@@ -58,7 +58,17 @@ void decorateJigsaws(Catalog &index, Dimension &dim, ChunkPos cp, BlockSource &b
             continue;
         for (int z = cellAt(cp.z - reach, spacing); z <= cellAt(cp.z + reach, spacing); ++z)
             for (int x = cellAt(cp.x - reach, spacing); x <= cellAt(cp.x + reach, spacing); ++x) {
+#ifdef SHANHAI_MC_26_60
+                // Native member returns ChunkPos via RDX, with packed input in the fifth argument.
+                using Place = ChunkPos *(*)(decltype(&spread), ChunkPos *, decltype(&placement),
+                                            decltype(&state), ChunkPos);
+                static auto place = reinterpret_cast<Place>(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))
+                                                            + terrain_runtime::sites2660::spread.offset);
+                ChunkPos anchor{};
+                place(&spread, &anchor, &placement, &state, {x * spacing, z * spacing});
+#else
                 auto anchor = spread.placementChunk(placement, state, {x * spacing, z * spacing});
+#endif
                 if (std::abs(anchor.x - cp.x) > reach || std::abs(anchor.z - cp.z) > reach)
                     continue;
                 if (placement.mFrequency <= 0.0f)
@@ -68,25 +78,16 @@ void decorateJigsaws(Catalog &index, Dimension &dim, ChunkPos cp, BlockSource &b
                      !placement.mReducer(index.seed, placement.mSalt, anchor, placement.mFrequency)))
                     continue;
                 auto key = StartKey{i, anchor.x, anchor.z};
-                std::lock_guard cacheLock(index.cacheMutex);
-                auto found = index.starts.find(key);
-                if (found == index.starts.end()) {
+                index.starts.visit(key, [&] {
                     std::lock_guard fieldLock(stageMutex);
                     PlanningHeights heights(planningTerrain.field(), PlanningHeightMode::Adapt);
-                    auto instance = generateStart(index, dim, *set, anchor);
-                    if (index.order.size() >= 512) {
-                        index.starts.erase(index.order.front());
-                        index.order.pop_front();
-                    }
-                    index.order.push_back(key);
-                    found = index.starts.emplace(key, std::move(instance)).first;
-                }
-                if (!found->second)
-                    continue;
-                auto const &box = *found->second->mBox;
-                if (box.min.x <= clip.max.x && box.max.x >= clip.min.x && box.min.z <= clip.max.z &&
-                    box.max.z >= clip.min.z)
-                    found->second->postProcess(blocks, random, clip);
+                    return generateStart(index, dim, *set, anchor);
+                }, [&](Instance &instance) {
+                    auto const &box = *instance.mBox;
+                    if (box.min.x <= clip.max.x && box.max.x >= clip.min.x && box.min.z <= clip.max.z &&
+                        box.max.z >= clip.min.z)
+                        instance.postProcess(blocks, random, clip);
+                });
             }
     }
 }

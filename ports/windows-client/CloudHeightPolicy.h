@@ -18,14 +18,18 @@ inline float translatedCloudY(float nativeTranslation, short nativeHeight) {
 // rebuild captures that boolean and X/Z, not camera Y. Translate that comparison
 // into the native altitude frame, then restore the camera before returning.
 class ScopedCloudCameraY {
-    float& cameraY;
+    float &cameraY;
     float original;
-public:
-    ScopedCloudCameraY(float& y, short nativeHeight) : cameraY(y), original(y) {
-        if (std::isfinite(y)) cameraY += float(nativeHeight - Height);
+
+  public:
+    ScopedCloudCameraY(float &y, short nativeHeight) : cameraY(y), original(y) {
+        if (std::isfinite(y))
+            cameraY += float(nativeHeight - Height);
     }
-    ~ScopedCloudCameraY() { cameraY = original; }
-    ScopedCloudCameraY(ScopedCloudCameraY const&) = delete;
-    ScopedCloudCameraY& operator=(ScopedCloudCameraY const&) = delete;
+    ~ScopedCloudCameraY() {
+        cameraY = original;
+    }
+    ScopedCloudCameraY(ScopedCloudCameraY const &) = delete;
+    ScopedCloudCameraY &operator=(ScopedCloudCameraY const &) = delete;
 };
 }

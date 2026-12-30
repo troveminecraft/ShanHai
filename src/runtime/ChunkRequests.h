@@ -18,7 +18,9 @@ namespace terrain_runtime {
 enum class ChunkRequestWait { Join, Capacity };
 struct NoChunkRequestWaitScope {
     struct Scope {};
-    Scope operator()(ChunkRequestWait) const noexcept { return {}; }
+    Scope operator()(ChunkRequestWait) const noexcept {
+        return {};
+    }
 };
 
 // Bounded, world-owned coalescing for synchronous chunk requests. This is an
@@ -33,18 +35,20 @@ struct NoChunkRequestWaitScope {
 // cross-thread dependency cycles cannot be diagnosed by the reentry guard.
 // Native objects and world admission remain the host's responsibility. Drain
 // WorldTasks before clearing or destroying this registry and its input data.
-template<class T, size_t Capacity = 4096>
-class ChunkRequests {
+template <class T, size_t Capacity = 4096> class ChunkRequests {
     static_assert(Capacity > 0);
-public:
+
+  public:
     using Value = std::shared_ptr<T const>;
     struct Snapshot {
         uint64_t owners = 0, joins = 0, capacityWaits = 0;
         size_t active = 0, peak = 0, callers = 0;
     };
-    static constexpr size_t capacity() { return Capacity; }
+    static constexpr size_t capacity() {
+        return Capacity;
+    }
 
-private:
+  private:
     struct Entry {
         std::promise<Value> completed;
         std::shared_future<Value> result = completed.get_future().share();
@@ -59,56 +63,68 @@ private:
     // A trivial TLS head, with stack-owned nodes, has no destruction-order
     // dependency on the registry. The chain also detects A -> B -> A reentry.
     struct Producing {
-        ChunkRequests const* owner;
-        Producing* previous;
-        inline static thread_local Producing* current = nullptr;
-        explicit Producing(ChunkRequests const* value) : owner(value), previous(current) { current = this; }
-        ~Producing() { current = previous; }
-        Producing(Producing const&) = delete;
-        Producing& operator=(Producing const&) = delete;
-        static bool contains(ChunkRequests const* value) {
-            for (auto* node = current; node; node = node->previous)
-                if (node->owner == value) return true;
+        ChunkRequests const *owner;
+        Producing *previous;
+        inline static thread_local Producing *current = nullptr;
+        explicit Producing(ChunkRequests const *value) : owner(value), previous(current) {
+            current = this;
+        }
+        ~Producing() {
+            current = previous;
+        }
+        Producing(Producing const &) = delete;
+        Producing &operator=(Producing const &) = delete;
+        static bool contains(ChunkRequests const *value) {
+            for (auto *node = current; node; node = node->previous)
+                if (node->owner == value)
+                    return true;
             return false;
         }
     };
     struct Call {
-        ChunkRequests& owner;
-        explicit Call(ChunkRequests& value) : owner(value) { owner.callers.fetch_add(1, std::memory_order_relaxed); }
-        ~Call() { owner.callers.fetch_sub(1, std::memory_order_release); }
-        Call(Call const&) = delete;
-        Call& operator=(Call const&) = delete;
+        ChunkRequests &owner;
+        explicit Call(ChunkRequests &value) : owner(value) {
+            owner.callers.fetch_add(1, std::memory_order_relaxed);
+        }
+        ~Call() {
+            owner.callers.fetch_sub(1, std::memory_order_release);
+        }
+        Call(Call const &) = delete;
+        Call &operator=(Call const &) = delete;
     };
-    void retire(uint64_t key, std::shared_ptr<Entry> const& entry) {
+    void retire(uint64_t key, std::shared_ptr<Entry> const &entry) {
         {
             std::lock_guard guard(mutex);
             auto found = entries.find(key);
-            if (found != entries.end() && found->second == entry) entries.erase(found);
+            if (found != entries.end() && found->second == entry)
+                entries.erase(found);
         }
         available.notify_all();
     }
     struct Retirement {
-        ChunkRequests& owner;
+        ChunkRequests &owner;
         uint64_t key;
         std::shared_ptr<Entry> entry;
-        ~Retirement() { owner.retire(key, entry); }
-        Retirement(Retirement const&) = delete;
-        Retirement& operator=(Retirement const&) = delete;
-        Retirement(ChunkRequests& value, uint64_t id, std::shared_ptr<Entry> held)
+        ~Retirement() {
+            owner.retire(key, entry);
+        }
+        Retirement(Retirement const &) = delete;
+        Retirement &operator=(Retirement const &) = delete;
+        Retirement(ChunkRequests &value, uint64_t id, std::shared_ptr<Entry> held)
             : owner(value), key(id), entry(std::move(held)) {}
     };
 
-public:
+  public:
     ChunkRequests() = default;
-    ChunkRequests(ChunkRequests const&) = delete;
-    ChunkRequests& operator=(ChunkRequests const&) = delete;
+    ChunkRequests(ChunkRequests const &) = delete;
+    ChunkRequests &operator=(ChunkRequests const &) = delete;
 
     // The optional factory returns a scope by value, so non-copyable timing
     // scopes work through guaranteed copy elision. Its construction/destruction
     // must not throw. Both happen outside the registry lock, and the scope only
     // covers a join or capacity wait, never producer computation.
-    template<class Producer, class WaitScopeFactory = NoChunkRequestWaitScope>
-    Value compute(uint64_t key, Producer&& producer, WaitScopeFactory&& waitScopeFactory = {}) {
+    template <class Producer, class WaitScopeFactory = NoChunkRequestWaitScope>
+    Value compute(uint64_t key, Producer &&producer, WaitScopeFactory &&waitScopeFactory = {}) {
         if (Producing::contains(this))
             throw std::logic_error("Recursive chunk request producer");
         Call call(*this);
@@ -129,7 +145,10 @@ public:
                 peak = std::max(peak, entries.size());
                 break;
             }
-            if (!recordedWait) { ++capacityWaits; recordedWait = true; }
+            if (!recordedWait) {
+                ++capacityWaits;
+                recordedWait = true;
+            }
             guard.unlock();
             // Recheck under waitLock after constructing instrumentation. A slot
             // may have become available during that unlocked interval, so a

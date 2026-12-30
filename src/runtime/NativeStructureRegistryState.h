@@ -14,27 +14,27 @@ namespace terrain_runtime {
 // calling thread. The ownership tracker retains its own lock/TLS collection
 // permission because the native GC hook may read it outside the stage lock.
 // This class does not schedule work, dereference a handle or call a native API.
-template<class Feature, class ScatteredFeature = Feature,
-         class VillageFeature = Feature, class ExtraFeature = Feature>
+template <class Feature, class ScatteredFeature = Feature, class VillageFeature = Feature,
+          class ExtraFeature = Feature>
 class NativeStructureRegistryState {
-public:
+  public:
     using DelegateMap = std::map<int, std::unique_ptr<Feature>>;
     // Declared first so native delegates are destroyed before the tracker even
     // during normal object destruction. Explicit drained release is required
     // before native registry/world teardown, just as in the host adapter.
-    worldgen_rules::StructureCacheOwnership<Feature*> ownership;
-    ScatteredFeature* scattered = nullptr;
-    VillageFeature* village = nullptr;
-    std::map<int, ExtraFeature*> extras;
+    worldgen_rules::StructureCacheOwnership<Feature *> ownership;
+    ScatteredFeature *scattered = nullptr;
+    VillageFeature *village = nullptr;
+    std::map<int, ExtraFeature *> extras;
     DelegateMap delegates;
 
     NativeStructureRegistryState() = default;
-    NativeStructureRegistryState(NativeStructureRegistryState const&) = delete;
-    NativeStructureRegistryState& operator=(NativeStructureRegistryState const&) = delete;
+    NativeStructureRegistryState(NativeStructureRegistryState const &) = delete;
+    NativeStructureRegistryState &operator=(NativeStructureRegistryState const &) = delete;
 
-    template<class Entries, class Concrete>
-    Concrete& registerFeature(Entries& registry, Concrete*& binding, std::unique_ptr<Concrete> feature) {
-        auto* handle = feature.get();
+    template <class Entries, class Concrete>
+    Concrete &registerFeature(Entries &registry, Concrete *&binding, std::unique_ptr<Concrete> feature) {
+        auto *handle = feature.get();
         std::unique_ptr<Feature> owner = std::move(feature);
         ownership.insert(handle);
         try {
@@ -47,8 +47,8 @@ public:
         return *handle;
     }
 
-    template<class Entries>
-    ExtraFeature& registerExtra(int type, Entries& registry, std::unique_ptr<ExtraFeature> feature) {
+    template <class Entries>
+    ExtraFeature &registerExtra(int type, Entries &registry, std::unique_ptr<ExtraFeature> feature) {
         auto [entry, inserted] = extras.try_emplace(type, nullptr);
         if (!inserted)
             return *entry->second;
@@ -66,7 +66,9 @@ public:
     // swaps the live delegate map out before creating its temporary plans.
     // Keep this phase before prefill and ordinary plan cleanup, not folded into
     // the later registered-feature release.
-    void clearDelegatesAfterPlans() { delegates.clear(); }
+    void clearDelegatesAfterPlans() {
+        delegates.clear();
+    }
 
     // removeOwned runs synchronously on the caller's original native thread,
     // under its existing stage lock. It may only remove matching registry
@@ -76,8 +78,7 @@ public:
     // destroy native registry owners while GC ownership is still tracked, then
     // clear tracking. If native removal throws, leave the ownership set intact
     // for the host's existing failure/retry path; never clear it via a guard.
-    template<class RemoveOwned>
-    void releaseRegistrationsAfterDrain(RemoveOwned&& removeOwned) {
+    template <class RemoveOwned> void releaseRegistrationsAfterDrain(RemoveOwned &&removeOwned) {
         scattered = nullptr;
         village = nullptr;
         extras.clear();

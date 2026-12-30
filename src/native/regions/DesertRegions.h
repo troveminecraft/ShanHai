@@ -21,39 +21,44 @@ class DesertRegions {
         return coordinate >= (owner + Low) * Grid - 1.40 * radius &&
                coordinate <= (owner + Low + Span) * Grid + 1.40 * radius;
     }
-public:
-    template<class CenterAllowed, class Inland>
-    static J build(int gx, int gz, uint32_t seed, CenterAllowed&& centerAllowed, Inland&& inland) {
+
+  public:
+    template <class CenterAllowed, class Inland>
+    static J build(int gx, int gz, uint32_t seed, CenterAllowed &&centerAllowed, Inland &&inland) {
         double x = (gx + Low + Span * hash01(gx, gz, seed ^ 63201)) * Grid;
         double z = (gz + Low + Span * hash01(gx, gz, seed ^ 63203)) * Grid;
-        bool valid = hash01(gx, gz, seed ^ 63205) < .45 &&
-                     centerAllowed(roundJS(x) + 32768, roundJS(z) + 32768);
+        bool valid =
+            hash01(gx, gz, seed ^ 63205) < .45 && centerAllowed(roundJS(x) + 32768, roundJS(z) + 32768);
         for (int dz = -3; dz <= 3 && valid; ++dz)
             for (int dx = -3; dx <= 3 && valid; ++dx)
                 valid = inland(roundJS(x + dx * 880) + 32768, roundJS(z + dz * 880) + 32768);
-        return J{{"valid",valid},{"x",x},{"z",z},{"rx",RadiusX},{"rz",RadiusZ}};
+        return J{{"valid", valid}, {"x", x}, {"z", z}, {"rx", RadiusX}, {"rz", RadiusZ}};
     }
 
-    template<class Resolve, class EdgeNoise>
-    double weight(double x, double z, Resolve&& resolve, EdgeNoise&& noise) {
+    template <class Resolve, class EdgeNoise>
+    double weight(double x, double z, Resolve &&resolve, EdgeNoise &&noise) {
         int gx = int(std::floor(x / Grid)), gz = int(std::floor(z / Grid));
         double weight = 0, edge = 0;
         bool sampledEdge = false;
         for (int b = gz - 1; b <= gz + 1; ++b) {
-            if (!withinReach(z,b,RadiusZ)) continue;
+            if (!withinReach(z, b, RadiusZ))
+                continue;
             for (int a = gx - 1; a <= gx + 1; ++a) {
-                if (!withinReach(x,a,RadiusX)) continue;
-                auto site = sites.get(key2(a,b),[&] {
-                    auto saved = resolve(a,b);
-                    return DesertSite{saved->at("valid"),saved->at("x"),saved->at("z"),saved->at("rx"),saved->at("rz")};
+                if (!withinReach(x, a, RadiusX))
+                    continue;
+                auto site = sites.get(key2(a, b), [&] {
+                    auto saved = resolve(a, b);
+                    return DesertSite{saved->at("valid"), saved->at("x"), saved->at("z"), saved->at("rx"),
+                                      saved->at("rz")};
                 });
-                if (!site.valid) continue;
+                if (!site.valid)
+                    continue;
                 if (!sampledEdge) {
                     edge = .055 * noise(x / 450., z / 450.);
                     sampledEdge = true;
                 }
-                double distance = std::hypot((x - site.x) / site.rx,(z - site.z) / site.rz) + edge;
-                weight = std::max(weight,1 - smooth(.72,1.25,distance));
+                double distance = std::hypot((x - site.x) / site.rx, (z - site.z) / site.rz) + edge;
+                weight = std::max(weight, 1 - smooth(.72, 1.25, distance));
             }
         }
         return weight;

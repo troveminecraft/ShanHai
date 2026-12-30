@@ -4,7 +4,7 @@ from pathlib import Path
 import json
 
 ROOT=Path(__file__).resolve().parents[1]
-TARGETS={'26.20':'bedrock-26.20-forests-v2','26.51':'bedrock-26.51-forests-v3'}
+TARGETS={'26.20':'bedrock-26.20-forests-v2','26.51':'bedrock-26.51-forests-v3','26.60':'bedrock-26.51-forests-v3'}
 LEGACY_TARGETS={'bedrock-26.20-forests-v1','bedrock-26.51-forests-v1'}
 CANOPY_TARGETS={*TARGETS.values(),'bedrock-26.51-forests-v2'}
 

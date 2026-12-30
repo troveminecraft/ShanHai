@@ -1,6 +1,18 @@
 # Loading and crash diagnostics
 
-Each Windows local-world session has a separate directory under `mods/mountains&seas/diagnostics/sessions/`. The session header records the installed mod version, game line, seed, world path and process start time.
+## Local surface checks on Windows 26.60
+
+Starting with 0.4.23, the normal game log includes a `Surface:` summary on local world exit. Counts are samples, so one location can appear many times. `unavailable` covers absent, incomplete or placeholder client chunks. `waiting` counts visible sections without confirmed local block data. Neither count establishes damage to a saved world.
+
+`meshes` counts matching render entries. `candidates` counts suspect exposed sections. `requests` counts local rebuild requests and `renderable` counts sections later observed with drawable geometry. These observations cannot confirm GPU display or prove that a particular request caused the change. `gapRequests` and `gapReady` refer to integrated server recovery windows and completed 5×5 cores. `publisherResets` counts full view resets requested by arrival recovery.
+
+If a section stays invisible, note the coordinates, dimension and whether walking closer changes the result. Compare those observations with the summary and the independent save scan before considering any recovery on a copy.
+
+## Development builds
+
+The session recorder and loading/mesh timing hooks described here require a local development build with `--dev_tools=y` (or `-DevTools` in the PowerShell build scripts). Release builds omit these diagnostics.
+
+Each Windows local-world session has a separate directory under `mods/mountains-seas/diagnostics/sessions/`. The session header records the installed mod version, game line, seed, world path and process start time.
 
 The structure performance snapshot counts `completionHintMisses` when a completed prefill cannot retain its optional hint. Decoration then checks the reservations again. `prefillDiagnosticFailures` counts exceptions raised by the diagnostic callback after a successful native submission. The deferred writer maintains its own I/O failure counters. Native submission failures continue through the structure failure report.
 

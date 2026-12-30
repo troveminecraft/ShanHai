@@ -20,12 +20,20 @@ namespace lab {
 using J = nativegen::J;
 using Start = RandomScatteredLargeFeatureDetails::ScatteredFeatureStart;
 
-struct IglooPart { LegacyStructureTemplate* model; BlockPos pos; BoundingBox bounds; worldgen_rules::IglooTemplateRole role; };
+struct IglooPart {
+    LegacyStructureTemplate *model;
+    BlockPos pos;
+    BoundingBox bounds;
+    worldgen_rules::IglooTemplateRole role;
+};
 
 struct IglooLayout {
- Rotation rotation=Rotation::None; uint seed=0; int ladders=0;
- BoundingBox bounds; std::vector<IglooPart> parts;
- std::shared_ptr<worldgen_rules::FrozenIglooProgram const> program;
+    Rotation rotation = Rotation::None;
+    uint seed = 0;
+    int ladders = 0;
+    BoundingBox bounds;
+    std::vector<IglooPart> parts;
+    std::shared_ptr<worldgen_rules::FrozenIglooProgram const> program;
 };
 
 struct AutoBlueprint {
@@ -55,7 +63,7 @@ struct VillageOasisCell {
 };
 
 struct VillagePlan {
-    std::map<worldgen_rules::VillageXZ,int> plannedRoads;
+    std::map<worldgen_rules::VillageXZ, int> plannedRoads;
     std::vector<bool> populationPieces;
     std::shared_ptr<worldgen_rules::VillageLayoutPlan> sharedLayout;
     worldgen_rules::VillageBlueprint sharedBlueprint;

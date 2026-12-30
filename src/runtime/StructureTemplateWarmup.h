@@ -16,7 +16,7 @@ enum class TemplateGroup { Village, Mansion, Fossil };
 class StructureTemplateWarmup {
     std::array<std::atomic_bool, 3> readyGroups{};
 
-public:
+  public:
     bool ready(TemplateGroup group) const noexcept {
         return readyGroups[static_cast<std::size_t>(group)].load(std::memory_order_acquire);
     }
@@ -28,8 +28,8 @@ public:
         return type != mansionType || (mansionHabitatAvailable && ready(TemplateGroup::Mansion));
     }
 
-    template<class Mutex, class Eligible, class Load, class Report>
-    void warm(TemplateGroup group, Mutex& stage, Eligible&& eligible, Load&& load, Report&& report) {
+    template <class Mutex, class Eligible, class Load, class Report>
+    void warm(TemplateGroup group, Mutex &stage, Eligible &&eligible, Load &&load, Report &&report) {
         if (ready(group) || !std::invoke(std::forward<Eligible>(eligible)))
             return;
         std::lock_guard lock(stage);

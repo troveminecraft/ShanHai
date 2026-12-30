@@ -1,10 +1,14 @@
+# 0.4.24 预发布版
+
+Windows 1.26.60.05 与 LeviLamina 26.60.6 配套使用。新世界的地形配方为 2.226。进入前请备份整个存档并启用对应的模组，保留完整的世界数据和行为包。请勿使用旧版游戏打开 26.60 存档。存档检查和副本恢复的适用范围见[客户端说明](../ports/windows-client/README.md)。
+
 # 0.4.0 森林与存档兼容
 
 新世界新增黑森林、苍白之园、樱花树林和红树林沼泽，两套游戏版本均支持；1.26.51.01 另有斑驳森林，包含彩色杨树、倒木和层架蘑菇。森林按现有气候、坡度与海拔选择位置，少量大型树木仅在局部出现。
 
 苍白橡树生成原生自然嘎枝之心；红树林根保留次方块层的水。林地府邸要求真实黑森林。`/karma` 新增 141–144，26.51 额外提供 145；原编号和可选传送模式保持不变。
 
-当前 Windows 26.51 包使用 **2.225** 配方，留存的 Windows 26.20 包使用 **2.219** 配方；游戏能力配置固定，旧世界继续使用保存的配方与地形，包括 2.217。包含 26.51 专属森林内容的世界不能在 26.20 打开。海平面保持 Y100，建造范围保持 Y-64..511。同时修复切换世界时复用错误群系表，以及中文路径下的种子准备问题。
+0.4.0 的 Windows 26.51 包使用 **2.225** 配方，留存的 Windows 26.20 包使用 **2.219** 配方；游戏能力配置固定，旧世界继续使用保存的配方与地形，包括 2.217。包含 26.51 专属森林内容的世界不能在 26.20 打开。海平面保持 Y100，建造范围保持 Y-64..511。同时修复切换世界时复用错误群系表，以及中文路径下的种子准备问题。
 
 密集地形、大视距和原生结构处理仍可能带来加载延迟。具体兼容范围见 [森林兼容表](FOREST_COMPATIBILITY.md)；部分地形高度层不可见、群系检索效率和世界体积继续列入 0.4.x 维护。
 
@@ -184,7 +188,7 @@ After native initialization, the client compares LevelData with the validated Le
 
 `tests/native_seed_26_51.py IMAGE` replays the real native key initializer, property lookup and seed getters with synthetic map nodes. Only virtual level dispatch and byte comparison are stubbed. It reproduces the old lookup failure and checks override precedence and signed-boundary bit patterns without starting Minecraft. `bedrock-seed-test` in the client xmake project tests the production adapter with SDK seed types; `world_startup` checks seed mismatch rejection. These are offline tests, not world-entry acceptance.
 
-The launcher reads the displayed name from `manifest.name`, and LL requires it to match the folder. The ZIP and lip placement therefore use `mountains&seas/`; the entry DLL remains `karma-worldgen-client.dll`. Old configuration and seed caches can be copied into that folder after removing the old active entry. The manifest declares the old entry as a conflict to prevent loading both together.
+The launcher reads the mod name from `manifest.name`, and LL requires it to match the install folder. LeviLauncher 1.2.0-beta.7 also requires a valid mod name: letters, digits, `.`, `_` and `-`, starting with a letter or digit. The ZIP root, lip placement and install folder therefore use `mountains-seas/`; the entry DLL remains `karma-worldgen-client.dll`. Old configuration and seed caches can be copied into that folder after removing the old active entry. The manifest declares both the old `karma-worldgen-client` and `mountains&seas` names as conflicts to prevent loading them together.
 
 
 ## 0.3.11 terrain parameter snapshot

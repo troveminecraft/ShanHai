@@ -1,6 +1,10 @@
+#ifdef SHANHAI_DEV_TOOLS
 #include "LoadingFlightRecorder.h"
+#endif
 #include "SeededColumnCache.h"
+#ifdef SHANHAI_DEV_TOOLS
 #include "DeferredDiagnosticLog.h"
+#endif
 #include "BedrockStructure.h"
 #include "AddonBuildingHeaders.h"
 #include "BedrockAccess.h"
@@ -69,12 +73,14 @@
 #include "ll/api/mod/NativeMod.h"
 #include "ll/api/mod/RegisterHelper.h"
 #include "ll/api/Versions.h"
+#ifdef SHANHAI_DEV_TOOLS
 #include "ll/api/command/CommandRegistrar.h"
 #include "ll/api/command/CommandHandle.h"
 #include "ll/api/command/runtime/RuntimeOverload.h"
 #include "mc/server/commands/CommandOrigin.h"
 #include "mc/server/commands/CommandOriginType.h"
 #include "mc/server/commands/CommandOutput.h"
+#endif
 #include "mc/world/level/Level.h"
 #include "mc/world/level/storage/LevelData.h"
 #include "mc/world/level/dimension/Dimension.h"
@@ -173,19 +179,23 @@
 #include "mc/world/actor/RenderParams.h"
 #include "mc/util/MolangVariableMap.h"
 #include "mc/world/level/levelgen/feature/FeaturePlacementFailureLog.h"
+#ifdef SHANHAI_DEV_TOOLS
 #include "mc/world/level/block/actor/MobSpawnerBlockActor.h"
 #include "mc/world/level/BaseMobSpawner.h"
+#endif
 #include "mc/world/level/chunk/ChunkViewSource.h"
 #include "FossilJournal.h"
+#ifdef SHANHAI_DEV_TOOLS
 #include "mc/server/SimulatedPlayer.h"
 #include "mc/world/actor/item/ItemActor.h"
 #include "mc/world/level/block/actor/SculkShriekerBlockActor.h"
 #include "mc/world/actor/ai/village/Village.h"
 #include "mc/world/actor/ai/village/VillageManager.h"
 #include "mc/world/actor/ai/village/Raid.h"
+#endif
 #include "mc/world/level/block/chunk_volume/VolumeOf.h"
 #include "mc/world/level/block/WallBlock.h"
-#ifndef KARMA_CLIENT
+#if defined(SHANHAI_DEV_TOOLS) && !defined(KARMA_CLIENT)
 #include "StructureTestCatalog.h"
 #include "TestTeleportPolicy.h"
 #include "ll/api/event/player/PlayerJoinEvent.h"
@@ -194,6 +204,7 @@
 #include "mc/server/ServerInstance.h"
 #endif
 
+#include "runtime/AnchorCache.h"
 namespace lab {
 #ifdef KARMA_CLIENT
 std::filesystem::path folder, clientTerrainFolder, clientWorldFolder;
@@ -230,7 +241,9 @@ std::string const &worldIdentity() {
     return activeWorld;
 }
 #endif
+#ifdef SHANHAI_DEV_TOOLS
 J report;
+#endif
 class TerrainScatteredFeature;
 class TerrainVillageFeature;
 class TerrainExtraFeature;
@@ -240,17 +253,18 @@ struct StructureSession {
     terrain_runtime::StructurePlanningTerrain terrain;
     terrain_runtime::StructureVegetationState vegetation;
     terrain_runtime::StructureTemplateWarmup templates;
-    terrain_runtime::StructurePopulationState<StructureStart*, BoundingBox> population;
+    terrain_runtime::StructurePopulationState<StructureStart *, BoundingBox> population;
     terrain_runtime::NativeStructureRegistryState<StructureFeature, TerrainScatteredFeature,
-                                                  TerrainVillageFeature, TerrainExtraFeature> nativeRegistry;
+                                                  TerrainVillageFeature, TerrainExtraFeature>
+        nativeRegistry;
     using Plans = terrain_runtime::StructurePlanState<VillagePlan, AutoBlueprint, ExtraPlan>;
     // Fully declared native values. Destroy plans before delegates and Field,
     // including the fallback C++ lifetime; normal close keeps its explicit phases.
     Plans planning;
 };
 StructureSession structureSession;
-auto& planningTerrain = structureSession.terrain;
-auto& structureTasks=structureSession.tasks;
+auto &planningTerrain = structureSession.terrain;
+auto &structureTasks = structureSession.tasks;
 bool structureIncluded(std::string_view name) {
     return worldgen_rules::publicStructureIncluded(name);
 }
@@ -266,24 +280,37 @@ bool structureBoxInside(int x0, int z0, int x1, int z1) {
                                : (x0 >= terrain_bounds::MinBlock && z0 >= terrain_bounds::MinBlock &&
                                   x1 <= terrain_bounds::MaxBlock && z1 <= terrain_bounds::MaxBlock);
 }
+#ifdef SHANHAI_DEV_TOOLS
 std::unique_ptr<Start> pending;
+#endif
 int chunk(int x) {
     return int(std::floor(x / 16.));
 }
+#ifdef SHANHAI_DEV_TOOLS
 void save() {
     std::ofstream(folder / "report.json") << report.dump(2);
 }
+#endif
 class SurfaceProvider final : public IPreliminarySurfaceProvider {
   public:
+#ifdef SHANHAI_DEV_TOOLS
     mutable unsigned calls = 0;
+#endif
     int overrideHeight = -32768;
+#ifdef SHANHAI_DEV_TOOLS
     mutable J samples = J::array();
+#endif
     std::optional<short> getPreliminarySurfaceLevel(DividedPos2d<4> p) const override {
+#ifdef SHANHAI_DEV_TOOLS
         ++calls;
-        int h = overrideHeight > -32768 ? overrideHeight
-                                        : planningTerrain.field()->surface(p.x * 4 + 32768, p.z * 4 + 32768).height;
+#endif
+        int h = overrideHeight > -32768
+                    ? overrideHeight
+                    : planningTerrain.field()->surface(p.x * 4 + 32768, p.z * 4 + 32768).height;
+#ifdef SHANHAI_DEV_TOOLS
         if (samples.size() < 32)
-            samples.push_back(J{{"x", p.x}, {"z", p.z}, {"sampleHeight", h}});
+            samples.push_back(J{{"x", p.x}, {"z", p.z}, { "sampleHeight", h }});
+#endif
         return short(h + 1);
     }
 };
@@ -291,6 +318,7 @@ SurfaceProvider provider;
 thread_local std::optional<uint> auditPlanningSeed;
 thread_local std::vector<std::unique_ptr<StructureStart>> *auditPlanningStarts = nullptr;
 thread_local VillageFeature *auditVillageDelegate = nullptr;
+#ifdef SHANHAI_DEV_TOOLS
 struct SavedNativeAuditBindings {
     decltype(auditPlanningSeed) seed = auditPlanningSeed;
     decltype(auditPlanningStarts) starts = auditPlanningStarts;
@@ -301,10 +329,13 @@ struct SavedNativeAuditBindings {
         auditVillageDelegate = delegate;
     }
 };
+#endif
 uint structureSeed(Dimension &d) {
-    return auditPlanningSeed ? *auditPlanningSeed : bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
+    return auditPlanningSeed
+               ? *auditPlanningSeed
+               : bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
 }
-
+#ifdef SHANHAI_DEV_TOOLS
 Dimension &dimension(CommandOrigin const &origin) {
     if (origin.getOriginType() != CommandOriginType::DedicatedServer)
         throw std::runtime_error("Console only");
@@ -313,6 +344,7 @@ Dimension &dimension(CommandOrigin const &origin) {
         throw std::runtime_error("Structure world does not match activation");
     return *level->getOrCreateDimension(0).lock();
 }
+#endif
 BoundingBox boxFromJson(J const &j) {
     return {{j[0].get<int>(), j[1].get<int>(), j[2].get<int>()},
             {j[3].get<int>(), j[4].get<int>(), j[5].get<int>()}};
@@ -323,7 +355,7 @@ J boxJson(BoundingBox const &b) {
 void ensureLoaded(Dimension &dim, BoundingBox const &b) {
     for (int z = chunk(b.min.z); z <= chunk(b.max.z); ++z)
         for (int x = chunk(b.min.x); x <= chunk(b.max.x); ++x) {
-            auto c = dim.getChunkSource().getExistingChunk({x, z});
+            auto c = bedrock_compat::chunkSource(dim).getExistingChunk({x, z});
             if (!c || bedrock_compat::loadState(*c).load() != ChunkState::Loaded)
                 throw std::runtime_error("Required local chunks are not yet loaded");
         }
@@ -338,12 +370,16 @@ void initialize() {
 #else
     constexpr bool modern = false;
 #endif
-    auto reportRules = [](std::string const& previous, J const& rules) {
+    auto reportRules = [](std::string const &previous, J const &rules) {
         std::ofstream(folder / "effective-structure-rules.json")
             << J{{"world", activeWorld}, {"savedRevision", previous}, {"effective", rules}}.dump(2);
     };
     planningTerrain.open(std::move(recipe), metadata, modern, terrainFolder() / "regional-cache",
-                         structureTasks, reportRules);
+                         structureTasks, reportRules
+#ifdef KARMA_CLIENT
+                         , ::terrain::clientRegionalOwner()
+#endif
+    );
 }
 // Point-query adapter for legacy scattered-feature eligibility only.
 // Inherited bulk fill/area methods are intentionally not installed in world generation.
@@ -351,24 +387,26 @@ bool structureLandscapeEnabled() {
     return planningTerrain.recipe().at("config").value("structureLandscapeRevision", 0) >= 1;
 }
 auto structureSiteSampler(bool resolveRock = false) {
-    return [field = planningTerrain.field(), landscape = structureLandscapeEnabled(), resolveRock](int x, int z) {
+    return [field = planningTerrain.field(), landscape = structureLandscapeEnabled(), resolveRock](int x,
+                                                                                                   int z) {
         auto s = field->surface(x + 32768, z + 32768, resolveRock);
         s.biome = worldgen_rules::structureClimateBiome(s, landscape);
         return s;
     };
 }
 class TerrainPointBiomes final : public FixedBiomeSource {
-    terrain_kernel::Field& terrain;
+    terrain_kernel::Field &terrain;
     bool landscape;
     std::vector<Biome const *> entries;
 
   public:
-    TerrainPointBiomes(Dimension &d, Biome const &fallback, terrain_runtime::StructurePlanningTerrain const& planning)
+    TerrainPointBiomes(Dimension &d, Biome const &fallback,
+                       terrain_runtime::StructurePlanningTerrain const &planning)
         : FixedBiomeSource(fallback), terrain(*planning.field()),
           landscape(planning.recipe().at("config").value("structureLandscapeRevision", 0) >= 1) {
-        auto const& names = planning.biomeNames();
+        auto const &names = planning.biomeNames();
         entries.reserve(names.size());
-        for (auto const& name : names) {
+        for (auto const &name : names) {
             auto b = d.getBiomeRegistry().lookupByName(name);
             if (!b)
                 b = d.getBiomeRegistry().lookupByName("minecraft:" + name);
@@ -386,16 +424,16 @@ class TerrainPointBiomes final : public FixedBiomeSource {
 using PlanningHeights = terrain_runtime::PlanningHeightScope<terrain_kernel::Field>;
 using terrain_runtime::PlanningHeightMode;
 #ifdef SHANHAI_MC_26_51
-thread_local BlockPos const* frozenMansionOrigin=nullptr;
+thread_local BlockPos const *frozenMansionOrigin = nullptr;
 #endif
-std::vector<short> terrainHeightMap(terrain_kernel::Field& terrain, ChunkPos cp) {
+std::vector<short> terrainHeightMap(terrain_kernel::Field &terrain, ChunkPos cp) {
     return PlanningHeights::chunk(&terrain, cp.x, cp.z, [&terrain](int x, int z) {
         return terrain.surface(x + 32768, z + 32768).height + 1;
     });
 }
 LL_TYPE_INSTANCE_HOOK(SurfaceMapProbe, ll::memory::HookPriority::Normal, WorldGenerator,
                       &WorldGenerator::computeChunkHeightMap, std::vector<short>, ChunkPos const &cp) {
-    auto* terrain = PlanningHeights::countNativeMap();
+    auto *terrain = PlanningHeights::countNativeMap();
     if (!terrain)
         return origin(cp);
     return terrainHeightMap(*terrain, cp);
@@ -403,24 +441,27 @@ LL_TYPE_INSTANCE_HOOK(SurfaceMapProbe, ll::memory::HookPriority::Normal, WorldGe
 bool structureGeneratorMatches(void const *generator) {
     // An ICF stub may belong to unrelated classes too: compare the known
     // generator pointer before reading any member through the incoming this.
-    auto level=ll::service::getLevel();
+    auto level = ll::service::getLevel();
     if (!level || bedrock_compat::levelName(level->getLevelData()) != activeWorld)
         return false;
-    auto dimension=level->getDimension(0).lock();
+    auto dimension = level->getDimension(0).lock();
     return dimension && bedrock_compat::generator(*dimension) == generator;
 }
 // The hook type is the common base because an ICF target can be entered with
 // either generator's this pointer. Never read derived Flat-only fields here.
 LL_TYPE_INSTANCE_HOOK(VillageHeightProbe, ll::memory::HookPriority::Normal, WorldGenerator,
-                      ll::memory::unchecked(&FlatWorldGenerator::$prepareHeights), void, BlockVolume &volume, ChunkPos const &cp,
-                      std::vector<short> *heights, bool flag) {
+                      ll::memory::unchecked(&FlatWorldGenerator::$prepareHeights), void, BlockVolume &volume,
+                      ChunkPos const &cp, std::vector<short> *heights, bool flag) {
 #ifdef SHANHAI_MC_26_51
-    if(frozenMansionOrigin)return; // Native factory's already-air scratch volume, no chunk requests.
+    if (frozenMansionOrigin)
+        return; // Native factory's already-air scratch volume, no chunk requests.
 #endif
     origin(volume, cp, heights, flag);
-    if (auto* terrain = PlanningHeights::adaptedField(); terrain && heights && structureGeneratorMatches(this))
+    if (auto *terrain = PlanningHeights::adaptedField();
+        terrain && heights && structureGeneratorMatches(this))
         *heights = terrainHeightMap(*terrain, cp);
 }
+#ifdef SHANHAI_DEV_TOOLS
 J scanCandidates(Dimension &dim, int mode) {
     bool reverse = mode == 1 || mode == 4 || mode == 6;
     provider.overrideHeight = mode == 2 ? 80 : -32768;
@@ -430,7 +471,8 @@ J scanCandidates(Dimension &dim, int mode) {
         }
     } reset;
     initialize();
-    PlanningHeights heights(planningTerrain.field(), mode >= 3 ? PlanningHeightMode::Adapt : PlanningHeightMode::Native);
+    PlanningHeights heights(planningTerrain.field(),
+                            mode >= 3 ? PlanningHeightMode::Adapt : PlanningHeightMode::Native);
     auto biome = dim.getBiomeRegistry().lookupByName("desert");
     if (!biome)
         biome = dim.getBiomeRegistry().lookupByName("minecraft:desert");
@@ -527,7 +569,8 @@ void plan(Dimension &dim, int x, int z) {
     provider.calls = 0;
     provider.samples = J::array();
     auto t = std::chrono::steady_clock::now();
-    pending = bedrock_compat::scatteredStart(dim,biomes, planningTerrain.field()->seaLevel(), chunk(x), chunk(z), provider);
+    pending = bedrock_compat::scatteredStart(dim, biomes, planningTerrain.field()->seaLevel(), chunk(x),
+                                             chunk(z), provider);
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
     if (!pending->isValid() || pending->pieces->empty())
         throw std::runtime_error("Vanilla blueprint returned no structure");
@@ -555,22 +598,30 @@ void naturalPlan(Dimension &dim, int x, int z) {
     RandomScatteredLargeFeature feature(seed);
     Random random(seed, true);
     ChunkPos requested{chunk(x), chunk(z)};
+#ifdef SHANHAI_MC_26_60
+    // StructureFeature::getChunkPosInSpace is not exported by the 26.60 client.
+    (void)requested;
+    throw std::runtime_error("Native candidate scan is unavailable on 26.60");
+    ChunkPos candidate{};
+#else
     auto candidate = StructureFeature::getChunkPosInSpace(requested, random, seed, feature.mSpacing,
                                                           feature.mMinSeparation, 0xdb1471, false);
+#endif
     PlanningHeights heights(planningTerrain.field(), PlanningHeightMode::Adapt);
     if (!feature.isFeatureChunk(biomes, random, candidate, seed, provider, dim))
         throw std::runtime_error("Native candidate rejected actual biome or terrain");
     plan(dim, candidate.x * 16, candidate.z * 16);
     report["automaticSelection"] = true;
-    report["selection"] = {{"engine", "RandomScatteredLargeFeature"},
-                           {"worldSeed", bedrock_compat::seed(bedrock_compat::level(dim).getLevelData()).toUiString()},
-                           {"legacySeed", seed},
-                           {"spacing", int(feature.mSpacing)},
-                           {"separation", int(feature.mMinSeparation)},
-                           {"salt", 0xdb1471},
-                           {"actualPointBiome", true},
-                           {"heightMapCalls", heights.calls()},
-                           {"candidate", {candidate.x, candidate.z}}};
+    report["selection"] = {
+        {"engine", "RandomScatteredLargeFeature"},
+        {"worldSeed", bedrock_compat::seed(bedrock_compat::level(dim).getLevelData()).toUiString()},
+        {"legacySeed", seed},
+        {"spacing", int(feature.mSpacing)},
+        {"separation", int(feature.mMinSeparation)},
+        {"salt", 0xdb1471},
+        {"actualPointBiome", true},
+        {"heightMapCalls", heights.calls()},
+        {"candidate", {candidate.x, candidate.z}}};
     report["automaticGenerationStage"] = false;
     save();
 }
@@ -578,15 +629,18 @@ void place(Dimension &dim) {
     if (!pending || report.value("phase", std::string{}) != "planned")
         throw std::runtime_error("Plan first; no repeat placement");
     auto b = *pending->boundingBox;
-    BoundingBox local{{b.min.x - 16, -64, b.min.z - 16}, {b.max.x + 16, (planningTerrain.field()->generationHeight()-65), b.max.z + 16}};
+    BoundingBox local{{b.min.x - 16, -64, b.min.z - 16},
+                      {b.max.x + 16, (planningTerrain.field()->generationHeight() - 65), b.max.z + 16}};
     ensureLoaded(dim, local);
     auto &blocks = dim.getBlockSourceFromMainChunkSource();
     J timings = J::array();
     for (int z = chunk(b.min.z); z <= chunk(b.max.z); ++z)
         for (int x = chunk(b.min.x); x <= chunk(b.max.x); ++x) {
-            Random random(planningTerrain.recipe().at("config").at("seed").get<uint32_t>() ^ uint(x) * 73856093u ^ uint(z) * 19349663u,
+            Random random(planningTerrain.recipe().at("config").at("seed").get<uint32_t>() ^
+                              uint(x) * 73856093u ^ uint(z) * 19349663u,
                           true);
-            BoundingBox clip{{x * 16, -64, z * 16}, {x * 16 + 15, (planningTerrain.field()->generationHeight()-65), z * 16 + 15}};
+            BoundingBox clip{{x * 16, -64, z * 16},
+                             {x * 16 + 15, (planningTerrain.field()->generationHeight() - 65), z * 16 + 15}};
             auto t = std::chrono::steady_clock::now();
             bool ok = pending->postProcess(blocks, random, clip);
             timings.push_back(
@@ -610,7 +664,7 @@ void inspect(Dimension &dim) {
     }
     auto b = boxFromJson(report["box"]);
     b.min.y = std::max(-60, b.min.y - 16);
-    b.max.y = std::min((planningTerrain.field()->generationHeight()-65), b.max.y + 8);
+    b.max.y = std::min((planningTerrain.field()->generationHeight() - 65), b.max.y + 8);
     ensureLoaded(dim, b);
     auto &blocks = dim.getBlockSourceFromMainChunkSource();
     J counts = J::object(), chests = J::array(), interior = J::object(), functional = J::array();
@@ -682,12 +736,17 @@ void inspect(Dimension &dim) {
                             {"boundingBoxMaterials", interior}};
     save();
 }
+#endif
 #include "Igloo.inc"
+#ifdef SHANHAI_DEV_TOOLS
 std::optional<IglooLayout> pendingIgloo;
+#endif
 #include "Automatic.inc"
 #include "NativeTemplateWarmup.inc"
 #include "IglooEntities.inc"
 #include "StructureCacheMaintenance.inc"
+#include "NativeStructureCapture.inc"
+#ifdef SHANHAI_DEV_TOOLS
 #include "Acceptance.inc"
 #include "InteractionAudit.inc"
 #include "MemoryStructureAudit.inc"
@@ -696,6 +755,7 @@ std::optional<IglooLayout> pendingIgloo;
 #include "StructurePerformance.inc"
 #ifndef KARMA_CLIENT
 #include "TestTeleport.inc"
+#endif
 #endif
 class Mod {
   public:
@@ -716,13 +776,13 @@ class Mod {
 #ifndef KARMA_CLIENT
         auto activation = entity_store::read(terrainFolder() / "active-world.json");
         activeWorld = terrain_runtime::structureWorldName(activation);
-        terrain_runtime::validateStructureBinding(activation,
-                                                  entity_store::read(terrainFolder() / "terrain.json"), planningTerrain.recipe(),
-                                                  entity_store::read(worldFolder() / "karma-worldgen.json"));
+        terrain_runtime::validateStructureBinding(
+            activation, entity_store::read(terrainFolder() / "terrain.json"), planningTerrain.recipe(),
+            entity_store::read(worldFolder() / "karma-worldgen.json"));
         if (auto level = ll::service::getLevel();
-            level &&
-            (bedrock_compat::levelName(level->getLevelData()) != activeWorld ||
-             bedrock_compat::seed(level->getLevelData()).toUiString() != activation.at("worldSeed").get<std::string>()))
+            level && (bedrock_compat::levelName(level->getLevelData()) != activeWorld ||
+                      bedrock_compat::seed(level->getLevelData()).toUiString() !=
+                          activation.at("worldSeed").get<std::string>()))
             throw std::runtime_error("Running world does not match structure terrain activation");
         ll::mod::NativeMod::current()->getLogger().info(
             "Structures follow terrain world={} seed={}; automatic={} (legacy config worldName is ignored)",
@@ -785,14 +845,17 @@ class Mod {
                     recoverLoadedStructurePlans(e.level());
                     tickIglooEntities(e.level());
                     tickStructureEntities(e.level());
+#ifdef SHANHAI_DEV_TOOLS
                     tickInteractionAudit(e.level());
                     tickAtlasCatalog(e.level());
                     writeStructurePerformance();
+#endif
                 } catch (std::exception const &ex) {
                     ++stageErrors;
                     reportStructureFailure("structure tick", ex);
                 }
             });
+#ifdef SHANHAI_DEV_TOOLS
 #ifndef KARMA_CLIENT
         registerStructureTest(marker);
 #endif
@@ -1006,7 +1069,8 @@ class Mod {
                 try {
                     std::lock_guard guard(stageMutex);
                     auto &d = dimension(o);
-                    uint seed = bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
+                    uint seed =
+                        bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
                     ChunkPos anchor{chunk(std::get<int>(*c["x"].as_ptr())),
                                     chunk(std::get<int>(*c["z"].as_ptr()))};
                     auto &p = villagePlan(d, anchor, seed);
@@ -1017,9 +1081,12 @@ class Mod {
                     villageActorSources(p);
                     for (int z = chunk(b.min.z); z <= chunk(b.max.z); ++z)
                         for (int x = chunk(b.min.x); x <= chunk(b.max.x); ++x)
-                            queueStructureEntities(p.start,
-                                                   {{x * 16, -64, z * 16}, {x * 16 + 15, (planningTerrain.field()->generationHeight()-65), z * 16 + 15}},
-                                                   "village", anchor, seed);
+                            queueStructureEntities(
+                                p.start,
+                                {{x * 16, -64, z * 16},
+                                 {x * 16 + 15, (planningTerrain.field()->generationHeight() - 65),
+                                  z * 16 + 15}},
+                                "village", anchor, seed);
                     out.success("LAB village entities queued {}", nativeEntityJobs.size());
                 } catch (std::exception const &e) {
                     out.error("LAB error {}", e.what());
@@ -1031,7 +1098,8 @@ class Mod {
                 try {
                     std::lock_guard guard(stageMutex);
                     auto &d = dimension(o);
-                    uint seed = bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
+                    uint seed =
+                        bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
                     std::map<std::string, int> counts;
                     J rows = J::array();
                     for (int z = structureCell(-terrain_bounds::HalfChunks);
@@ -1135,7 +1203,7 @@ class Mod {
                 try {
                     auto &d = dimension(o);
                     int x = std::get<int>(*c["x"].as_ptr()), z = std::get<int>(*c["z"].as_ptr());
-                    auto ch = d.getChunkSource().getExistingChunk({chunk(x), chunk(z)});
+                    auto ch = bedrock_compat::chunkSource(d).getExistingChunk({chunk(x), chunk(z)});
                     if (!ch || !ch->mPreWorldGenHeightmap)
                         throw std::runtime_error("Not loaded or map missing");
                     auto const &hm = *ch->mPreWorldGenHeightmap;
@@ -1222,7 +1290,7 @@ class Mod {
                                                                   p.diagnostics["groundMax"].get<int>() + 8);
                             count += n;
                             if (n && apply) {
-                                auto ch = d.getChunkSource().getExistingChunk({x, z});
+                                auto ch = bedrock_compat::chunkSource(d).getExistingChunk({x, z});
                                 bedrock_compat::requestSave(*ch);
                             }
                         }
@@ -1239,7 +1307,8 @@ class Mod {
                 try {
                     std::lock_guard guard(stageMutex);
                     auto &d = dimension(o);
-                    uint seed = bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
+                    uint seed =
+                        bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
                     J rows = J::array();
                     for (int biomeId : {5, 6, 7, 11, 12}) {
                         auto name = villageBiome(biomeId);
@@ -1251,8 +1320,8 @@ class Mod {
                         bedrock_compat::seedStructure(rng, cp.x, cp.z, 10387312, seed);
                         PlanningHeights heights(planningTerrain.field(), PlanningHeightMode::Cache);
                         auto start = VillageJigsaw::create(false, nullptr, [&] {
-                            return f.createStructureStart(d, bs, rng, cp, provider);
-                        }).start;
+                                         return f.createStructureStart(d, bs, rng, cp, provider);
+                                     }).start;
                         J row = {{"biome", name},
                                  {"valid", bool(start) && start->isValid()},
                                  {"fixtureOnly", true}};
@@ -1286,7 +1355,8 @@ class Mod {
                     if (!s)
                         throw std::runtime_error("Family not enabled");
                     int gx = spacingCell(chunk(wx), s->spacing), gz = spacingCell(chunk(wz), s->spacing);
-                    uint seed = bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
+                    uint seed =
+                        bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
                     J rows = J::array();
                     for (int z = gz - 2; z <= gz + 2; ++z)
                         for (int x = gx - 2; x <= gx + 2; ++x) {
@@ -1306,7 +1376,8 @@ class Mod {
                 try {
                     std::lock_guard guard(stageMutex);
                     auto &d = dimension(o);
-                    uint seed = bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
+                    uint seed =
+                        bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
                     J rows = J::array();
                     for (auto const &s : extraSpecs)
                         for (int z = spacingCell(-terrain_bounds::HalfChunks, s.spacing);
@@ -1389,7 +1460,8 @@ class Mod {
                     auto *s = extraSpec(type);
                     if (!s)
                         throw std::runtime_error("Family not enabled");
-                    uint seed = bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
+                    uint seed =
+                        bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
                     std::vector<ChunkPos> candidates;
                     for (int z = spacingCell(-terrain_bounds::HalfChunks, s->spacing);
                          z <= spacingCell(terrain_bounds::HalfChunks - 1, s->spacing); ++z)
@@ -1421,7 +1493,8 @@ class Mod {
                 try {
                     std::lock_guard guard(stageMutex);
                     auto &d = dimension(o);
-                    uint seed = bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
+                    uint seed =
+                        bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
                     J rows = J::array();
                     for (int z = villageCell(-terrain_bounds::HalfChunks);
                          z <= villageCell(terrain_bounds::HalfChunks - 1); ++z)
@@ -1446,7 +1519,8 @@ class Mod {
                 try {
                     std::lock_guard guard(stageMutex);
                     auto &d = dimension(o);
-                    uint seed = bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
+                    uint seed =
+                        bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
                     ChunkPos cp{chunk(std::get<int>(*c["x"].as_ptr())),
                                 chunk(std::get<int>(*c["z"].as_ptr()))};
                     auto &p = villagePlan(d, cp, seed);
@@ -1463,14 +1537,14 @@ class Mod {
                     for (int zz = chunk(area.min.z); zz <= chunk(area.max.z); ++zz)
                         for (int xx = chunk(area.min.x); xx <= chunk(area.max.x); ++xx) {
                             reserveVillageTrees(blocks, {xx, zz}, p);
-                            auto ch = d.getChunkSource().getExistingChunk({xx, zz});
+                            auto ch = bedrock_compat::chunkSource(d).getExistingChunk({xx, zz});
                             bedrock_compat::requestSave(*ch);
                         }
                     unsigned n = 0;
                     for (int z = chunk(b.min.z - 6); z <= chunk(b.max.z + 6); ++z)
                         for (int x = chunk(b.min.x - 6); x <= chunk(b.max.x + 6); ++x) {
                             n += placeVillage(blocks, {x, z}, p, seed);
-                            auto c = d.getChunkSource().getExistingChunk({x, z});
+                            auto c = bedrock_compat::chunkSource(d).getExistingChunk({x, z});
                             bedrock_compat::requestSave(*c);
                         }
                     report = J{{"box", boxJson(b)}, {"village", p.diagnostics}};
@@ -1497,7 +1571,8 @@ class Mod {
                              {"poolCount", registry.mJigsawPoolLookupMap->size()},
                              {"blocksWritten", false}};
                     if (!pools.empty()) {
-                        uint seed = bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
+                        uint seed =
+                            bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
                         VillageFeature feature(seed, 32, 8, d.getBiomeRegistry());
                         auto biome = d.getBiomeRegistry().lookupByName("minecraft:plains");
                         FixedBiomeSource bs(*biome);
@@ -1508,8 +1583,8 @@ class Mod {
                         PlanningHeights heights(planningTerrain.field(), PlanningHeightMode::Adapt);
                         auto t = std::chrono::steady_clock::now();
                         auto start = VillageJigsaw::create(false, nullptr, [&] {
-                            return feature.createStructureStart(d, bs, rng, cp, provider);
-                        }).start;
+                                         return feature.createStructureStart(d, bs, rng, cp, provider);
+                                     }).start;
                         J pieces = J::array();
                         if (start)
                             for (auto const &p : *start->pieces) {
@@ -1555,8 +1630,10 @@ class Mod {
                     ChunkPos cp{chunk(std::get<int>(*c["x"].as_ptr())),
                                 chunk(std::get<int>(*c["z"].as_ptr()))};
                     int floor = planningTerrain.field()->surface(cp.x * 16 + 32768, cp.z * 16 + 32768).height;
-                    pendingIgloo =
-                        planIgloo(d, cp, bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed(), floor);
+                    pendingIgloo = planIgloo(
+                        d, cp,
+                        bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed(),
+                        floor);
                     J parts = J::array();
                     for (auto const &p : pendingIgloo->parts)
                         parts.push_back(J{{"box", boxJson(p.bounds)}, {"pos", {p.pos.x, p.pos.y, p.pos.z}}});
@@ -1593,15 +1670,17 @@ class Mod {
                     for (int z = b.min.z; z <= b.max.z; ++z)
                         for (int x = b.min.x; x <= b.max.x; ++x)
                             for (int y = b.min.y; y <= b.max.y; ++y)
-                                bedrock_compat::setBlockNoUpdate(blocks,{x, y, z}, *air);
+                                bedrock_compat::setBlockNoUpdate(blocks, {x, y, z}, *air);
                     if (order == 2)
                         placeIgloo(blocks, *pendingIgloo, b);
                     else
                         for (auto cp : chunks)
                             placeIgloo(blocks, *pendingIgloo,
-                                       {{cp.x * 16, -64, cp.z * 16}, {cp.x * 16 + 15, (planningTerrain.field()->generationHeight()-65), cp.z * 16 + 15}});
+                                       {{cp.x * 16, -64, cp.z * 16},
+                                        {cp.x * 16 + 15, (planningTerrain.field()->generationHeight() - 65),
+                                         cp.z * 16 + 15}});
                     for (auto cp : chunks)
-                        bedrock_compat::markUnsaved(*d.getChunkSource().getExistingChunk(cp));
+                        bedrock_compat::markUnsaved(*bedrock_compat::chunkSource(d).getExistingChunk(cp));
                     inspect(d);
                     pendingIgloo.reset();
                     out.success("LAB igloo placed {}", report.dump());
@@ -1617,7 +1696,9 @@ class Mod {
                 try {
                     auto &d = dimension(o);
                     int x = std::get<int>(*c["x"].as_ptr()), z = std::get<int>(*c["z"].as_ptr());
-                    report = J{{"box", {x - 16, -60, z - 16, x + 24, (planningTerrain.field()->generationHeight()-65), z + 24}}};
+                    report = J{{"box",
+                                {x - 16, -60, z - 16, x + 24,
+                                 (planningTerrain.field()->generationHeight() - 65), z + 24}}};
                     inspect(d);
                     out.success("LAB inspected wide");
                 } catch (std::exception const &e) {
@@ -1725,39 +1806,39 @@ class Mod {
                     out.error("LAB error {}", e.what());
                 }
             });
-        cmd.runtimeOverload().text("catalog").execute(
-            [](CommandOrigin const &o, CommandOutput &out, ll::command::RuntimeCommand const &) {
-                try {
-                    std::lock_guard guard(stageMutex);
-                    auto &d = dimension(o);
-                    uint seed = bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
-                    J items = J::array();
-                    auto t = std::chrono::steady_clock::now();
-                    for (int z = structureCell(-terrain_bounds::HalfChunks);
-                         z <= structureCell(terrain_bounds::HalfChunks - 1); ++z)
-                        for (int x = structureCell(-terrain_bounds::HalfChunks);
-                             x <= structureCell(terrain_bounds::HalfChunks - 1); ++x) {
-                            auto cp = nativeCandidateForCell(x, z, seed);
-                            auto &p = autoBlueprint(d, cp, seed);
-                            if (p.start) {
-                                auto b = *p.start->boundingBox;
-                                auto &f = registeredFeature(d);
-                                bool nativeRecord = f.getStructureAt((b.min.x + b.max.x) / 2, b.min.y,
-                                                                     (b.min.z + b.max.z) / 2) == p.start;
-                                items.push_back(J{{"type", p.start->getStructureName()},
-                                                  {"box", boxJson(b)},
-                                                  {"nativeRecord", nativeRecord}});
-                            }
+        cmd.runtimeOverload().text("catalog").execute([](CommandOrigin const &o, CommandOutput &out,
+                                                         ll::command::RuntimeCommand const &) {
+            try {
+                std::lock_guard guard(stageMutex);
+                auto &d = dimension(o);
+                uint seed = bedrock_compat::seed(bedrock_compat::level(d).getLevelData()).to32BitRandomSeed();
+                J items = J::array();
+                auto t = std::chrono::steady_clock::now();
+                for (int z = structureCell(-terrain_bounds::HalfChunks);
+                     z <= structureCell(terrain_bounds::HalfChunks - 1); ++z)
+                    for (int x = structureCell(-terrain_bounds::HalfChunks);
+                         x <= structureCell(terrain_bounds::HalfChunks - 1); ++x) {
+                        auto cp = nativeCandidateForCell(x, z, seed);
+                        auto &p = autoBlueprint(d, cp, seed);
+                        if (p.start) {
+                            auto b = *p.start->boundingBox;
+                            auto &f = registeredFeature(d);
+                            bool nativeRecord = f.getStructureAt((b.min.x + b.max.x) / 2, b.min.y,
+                                                                 (b.min.z + b.max.z) / 2) == p.start;
+                            items.push_back(J{{"type", p.start->getStructureName()},
+                                              {"box", boxJson(b)},
+                                              {"nativeRecord", nativeRecord}});
                         }
-                    std::ofstream(folder / "catalog.json") << J{
-                        {"items", items},
-                        {"ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t)
-                                   .count()}}.dump(2);
-                    out.success("LAB catalog={}", items.size());
-                } catch (std::exception const &e) {
-                    out.error("LAB error {}", e.what());
-                }
-            });
+                    }
+                std::ofstream(folder / "catalog.json") << J{
+                    {"items", items},
+                    {"ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t)
+                               .count()}}.dump(2);
+                out.success("LAB catalog={}", items.size());
+            } catch (std::exception const &e) {
+                out.error("LAB error {}", e.what());
+            }
+        });
         cmd.runtimeOverload().text("records").execute(
             [](CommandOrigin const &o, CommandOutput &out, ll::command::RuntimeCommand const &) {
                 try {
@@ -1834,26 +1915,31 @@ class Mod {
                     out.error("LAB error {}", e.what());
                 }
             });
+#endif
         hooks.commit();
         return true;
     }
     bool disable() {
 #ifndef KARMA_CLIENT
-        if (ll::getGamingStatus()==ll::GamingStatus::Running || ll::getGamingStatus()==ll::GamingStatus::Starting) {
-            ll::mod::NativeMod::current()->getLogger().error("Structure runtime cannot be disabled while its world is running; stop the server normally first");
+        if (ll::getGamingStatus() == ll::GamingStatus::Running ||
+            ll::getGamingStatus() == ll::GamingStatus::Starting) {
+            ll::mod::NativeMod::current()->getLogger().error(
+                "Structure runtime cannot be disabled while its world is running; stop the server normally first");
             return false;
         }
 #endif
 #ifdef KARMA_CLIENT
-        addon_buildings::boundLevel.store(nullptr,std::memory_order_release);
+        addon_buildings::boundLevel.store(nullptr, std::memory_order_release);
 #endif
         structureTasks.closeAndWait();
         addon_buildings::reset();
+#ifdef SHANHAI_DEV_TOOLS
 #ifndef KARMA_CLIENT
         stopStructureTest();
 #endif
         if (auto level = ll::service::getLevel())
             stopInteractionAudit(*level);
+#endif
         if (entityTickListener)
             ll::event::EventBus::getInstance().removeListener(entityTickListener);
         automaticStructures = false;
@@ -1904,23 +1990,25 @@ class Mod {
         FragmentChunkWrite::unhook();
         FragmentChunkFastWrite::unhook();
         std::lock_guard guard(stageMutex);
-        structureSession.planning.clearExtrasBeforeDelegates([] {
-            structureSession.nativeRegistry.clearDelegatesAfterPlans();
-        });
+        structureSession.planning.clearExtrasBeforeDelegates(
+            [] { structureSession.nativeRegistry.clearDelegatesAfterPlans(); });
         clearPrefillWorkers();
         structureSession.planning.clearSurfacePlans();
         vegetationPairs.clear();
+#ifdef SHANHAI_DEV_TOOLS
         pending.reset();
         pendingIgloo.reset();
+#endif
         structureSession.population.clearAfterDrain();
         villageSpawns.clear();
         villagePopulationPlans.clear();
         iglooPopulationPlans.clear();
-        structureSession.nativeRegistry.releaseRegistrationsAfterDrain([](auto const& owned) {
+        structureSession.nativeRegistry.releaseRegistrationsAfterDrain([](auto const &owned) {
             // The registry owns our polymorphic records. Remove them before DLL unload.
             if (auto level = ll::service::getLevel())
                 if (auto dim = level->getDimension(0).lock()) {
-                    auto &entries = *bedrock_compat::generator(*dim)->mStructureFeatureRegistry->mStructureFeatures;
+                    auto &entries =
+                        *bedrock_compat::generator(*dim)->mStructureFeatureRegistry->mStructureFeatures;
                     std::erase_if(entries, [&](auto const &p) { return owned.contains(p.get()); });
                 }
         });
@@ -1931,7 +2019,8 @@ class Mod {
     }
     bool unload() {
 #ifndef KARMA_CLIENT
-        return ll::getGamingStatus()!=ll::GamingStatus::Running && ll::getGamingStatus()!=ll::GamingStatus::Starting;
+        return ll::getGamingStatus() != ll::GamingStatus::Running &&
+               ll::getGamingStatus() != ll::GamingStatus::Starting;
 #else
         return true;
 #endif

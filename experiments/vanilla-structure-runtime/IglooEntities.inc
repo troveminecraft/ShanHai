@@ -3,9 +3,10 @@
 ll::event::ListenerPtr entityTickListener;
 void persistEntityLedger();
 void tickStructureEntities(Level &level) {
-    auto& ticks = structureSession.population.entityTicks;
+    auto &ticks = structureSession.population.entityTicks;
     if (++ticks % worldgen_rules::StructureEntityTickInterval || !automaticStructures ||
-        structureStageFailed || !entityLedgerReady || bedrock_compat::levelName(level.getLevelData()) != activeWorld)
+        structureStageFailed || !entityLedgerReady ||
+        bedrock_compat::levelName(level.getLevelData()) != activeWorld)
         return;
     std::unique_lock guard(stageMutex, std::try_to_lock);
     if (!guard.owns_lock())
@@ -16,7 +17,7 @@ void tickStructureEntities(Level &level) {
     // Saved chunks can skip decoration completely. Check two cached village
     // plans per second; require an actual native door/bed before scheduling their
     // finite template marker chunks. A locate blueprint alone cannot spawn mobs.
-    auto& cursor = structureSession.population.villageCursor;
+    auto &cursor = structureSession.population.villageCursor;
     for (int check = 0; check < worldgen_rules::VillageReloadChecksPerTick && !villagePopulationPlans.empty();
          ++check) {
         cursor %= villagePopulationPlans.size();
@@ -29,9 +30,10 @@ void tickStructureEntities(Level &level) {
         if (plan.sharedLayout) {
             worldgen_rules::enqueueLoadedVillageOwners(
                 nativeEntityQueue, entityLedger, plan.start, *plan.sharedLayout,
-                {it->first.first, it->first.second}, bedrock_compat::seed(level.getLevelData()).to32BitRandomSeed(),
+                {it->first.first, it->first.second},
+                bedrock_compat::seed(level.getLevelData()).to32BitRandomSeed(),
                 [&](worldgen_rules::ChunkPosition cp) {
-                    auto c = d->getChunkSource().getExistingChunk({cp.x, cp.z});
+                    auto c = bedrock_compat::chunkSource(*d).getExistingChunk({cp.x, cp.z});
                     return c && bedrock_compat::loadState(*c).load() == ChunkState::Loaded;
                 });
             continue;
@@ -39,7 +41,7 @@ void tickStructureEntities(Level &level) {
         bool present = false;
         auto &blocks = d->getBlockSourceFromMainChunkSource();
         for (auto const &[pos, name] : plan.witnesses) {
-            auto c = d->getChunkSource().getExistingChunk({chunk(pos.x), chunk(pos.z)});
+            auto c = bedrock_compat::chunkSource(*d).getExistingChunk({chunk(pos.x), chunk(pos.z)});
             if (c && bedrock_compat::loadState(*c).load() == ChunkState::Loaded &&
                 blocks.getBlock(pos).getTypeName() == name) {
                 present = true;
@@ -52,11 +54,14 @@ void tickStructureEntities(Level &level) {
         for (auto const &spawn : plan.spawns)
             chunks.emplace(chunk(spawn.pos.x), chunk(spawn.pos.z));
         for (auto [x, z] : chunks) {
-            auto c = d->getChunkSource().getExistingChunk({x, z});
+            auto c = bedrock_compat::chunkSource(*d).getExistingChunk({x, z});
             if (c && bedrock_compat::loadState(*c).load() == ChunkState::Loaded)
-                queueStructureEntities(plan.start, {{x * 16, -64, z * 16}, {x * 16 + 15, (planningTerrain.field()->generationHeight()-65), z * 16 + 15}},
-                                       "village", {it->first.first, it->first.second},
-                                       bedrock_compat::seed(level.getLevelData()).to32BitRandomSeed());
+                queueStructureEntities(
+                    plan.start,
+                    {{x * 16, -64, z * 16},
+                     {x * 16 + 15, (planningTerrain.field()->generationHeight() - 65), z * 16 + 15}},
+                    "village", {it->first.first, it->first.second},
+                    bedrock_compat::seed(level.getLevelData()).to32BitRandomSeed());
         }
     }
     auto &entries = entityLedger["structureEntries"];
@@ -77,7 +82,7 @@ void tickStructureEntities(Level &level) {
                     auto markers = worldgen_rules::prepareIglooPopulation(
                         *it->second.igloo->program, {cp.x, cp.z},
                         [&](worldgen_rules::ChunkPosition p) {
-                            auto c = d->getChunkSource().getExistingChunk({p.x, p.z});
+                            auto c = bedrock_compat::chunkSource(*d).getExistingChunk({p.x, p.z});
                             return c && bedrock_compat::loadState(*c).load() == ChunkState::Loaded;
                         },
                         [&](worldgen_rules::StructurePoint p) -> std::string_view {
@@ -95,8 +100,9 @@ void tickStructureEntities(Level &level) {
                         auto prepared = worldgen_rules::prepareVillagePopulation(
                             *it->second.sharedLayout, {cp.x, cp.z},
                             [&](worldgen_rules::ChunkPosition c) {
-                                auto chunk = d->getChunkSource().getExistingChunk({c.x, c.z});
-                                return chunk && bedrock_compat::loadState(*chunk).load() == ChunkState::Loaded;
+                                auto chunk = bedrock_compat::chunkSource(*d).getExistingChunk({c.x, c.z});
+                                return chunk &&
+                                       bedrock_compat::loadState(*chunk).load() == ChunkState::Loaded;
                             },
                             [&](worldgen_rules::StructurePoint p) -> std::string_view {
                                 return blocks.getBlock({p.x, p.y, p.z}).getTypeName();
@@ -107,7 +113,7 @@ void tickStructureEntities(Level &level) {
                         return true;
                     }
                 }
-                auto ch = d->getChunkSource().getExistingChunk(cp);
+                auto ch = bedrock_compat::chunkSource(*d).getExistingChunk(cp);
                 return ch && bedrock_compat::loadState(*ch).load() == ChunkState::Loaded;
             },
             [](J const &) { persistEntityLedger(); });
@@ -122,7 +128,7 @@ void tickStructureEntities(Level &level) {
         return;
     for (auto const &job : ready) {
         auto cp = ChunkPos{chunk(job.clip.min.x), chunk(job.clip.min.z)};
-        auto ch = d->getChunkSource().getExistingChunk(cp);
+        auto ch = bedrock_compat::chunkSource(*d).getExistingChunk(cp);
         auto &blocks = d->getBlockSourceFromMainChunkSource();
         std::set<int64_t> before;
         for (auto *a : level.getRuntimeActorList())
@@ -152,9 +158,11 @@ void tickStructureEntities(Level &level) {
                             p.z > job.clip.max.z)
                             continue;
                         auto supported = worldgen_rules::supportedStructureEntityPosition(
-                            {p.x, p.y, p.z}, [&](worldgen_rules::StructurePoint q) {
+                            {p.x, p.y, p.z},
+                            [&](worldgen_rules::StructurePoint q) {
                                 return blocks.getBlock({q.x, q.y, q.z}).getTypeName();
-                            }, planningTerrain.field()->generationHeight()-65);
+                            },
+                            planningTerrain.field()->generationHeight() - 65);
                         if (!supported)
                             throw std::runtime_error("Village native actor marker has no supported headroom");
                         spawnMarker(*supported, spawn.definition);
@@ -255,9 +263,10 @@ J iglooActors(Dimension &d, BoundingBox const &b) {
     return rows;
 }
 void tickIglooEntities(Level &level) {
-    auto& ticks = structureSession.population.iglooTicks;
+    auto &ticks = structureSession.population.iglooTicks;
     if (++ticks % worldgen_rules::StructureEntityTickInterval || !automaticStructures ||
-        structureStageFailed || !entityLedgerReady || bedrock_compat::levelName(level.getLevelData()) != activeWorld)
+        structureStageFailed || !entityLedgerReady ||
+        bedrock_compat::levelName(level.getLevelData()) != activeWorld)
         return;
     std::unique_lock guard(stageMutex, std::try_to_lock);
     if (!guard.owns_lock())
@@ -265,9 +274,11 @@ void tickIglooEntities(Level &level) {
     auto d = level.getDimension(0).lock();
     if (!d)
         return;
-    if (worldgen_rules::sharedStructurePlan(
-            planningTerrain.recipe().at("config").value("sharedRules", J::object()).value("revision", std::string{}))) {
-        auto& cursor = structureSession.population.iglooCursor;
+    if (worldgen_rules::sharedStructurePlan(planningTerrain.recipe()
+                                                .at("config")
+                                                .value("sharedRules", J::object())
+                                                .value("revision", std::string{}))) {
+        auto &cursor = structureSession.population.iglooCursor;
         for (int check = 0;
              check < worldgen_rules::VillageReloadChecksPerTick && !iglooPopulationPlans.empty(); ++check) {
             cursor %= iglooPopulationPlans.size();
@@ -278,11 +289,13 @@ void tickIglooEntities(Level &level) {
             auto const &plan = it->second;
             worldgen_rules::enqueueLoadedPopulationOwners(
                 nativeEntityQueue, entityLedger, plan.start, plan.igloo->program->population, "igloo",
-                {it->first.first, it->first.second}, bedrock_compat::seed(level.getLevelData()).to32BitRandomSeed(),
+                {it->first.first, it->first.second},
+                bedrock_compat::seed(level.getLevelData()).to32BitRandomSeed(),
                 [&](worldgen_rules::ChunkPosition cp) {
-                    auto c = d->getChunkSource().getExistingChunk({cp.x, cp.z});
+                    auto c = bedrock_compat::chunkSource(*d).getExistingChunk({cp.x, cp.z});
                     return c && bedrock_compat::loadState(*c).load() == ChunkState::Loaded;
-                }, planningTerrain.field()->generationHeight()-65);
+                },
+                planningTerrain.field()->generationHeight() - 65);
         }
         return;
     }
@@ -296,7 +309,7 @@ void tickIglooEntities(Level &level) {
         bool loaded = true;
         for (int z = chunk(bottom.bounds.min.z); z <= chunk(bottom.bounds.max.z); ++z)
             for (int x = chunk(bottom.bounds.min.x); x <= chunk(bottom.bounds.max.x); ++x) {
-                auto c = d->getChunkSource().getExistingChunk({x, z});
+                auto c = bedrock_compat::chunkSource(*d).getExistingChunk({x, z});
                 loaded &= c && bedrock_compat::loadState(*c).load() == ChunkState::Loaded;
             }
         if (!loaded)
@@ -335,7 +348,7 @@ void tickIglooEntities(Level &level) {
                 throw std::runtime_error("Igloo resident spawn failed");
             mob->setPersistent();
             mob->addTag(std::string(worldgen_rules::IglooResidentTag));
-            auto c = d->getChunkSource().getExistingChunk({chunk(pos.x), chunk(pos.z)});
+            auto c = bedrock_compat::chunkSource(*d).getExistingChunk({chunk(pos.x), chunk(pos.z)});
             if (c) {
                 bedrock_compat::requestSave(*c);
             }
@@ -354,8 +367,10 @@ void tickIglooEntities(Level &level) {
         entityLedger["entries"][key]["state"] = after.size() == 2 ? "completed" : "review-count";
         entityLedger["entries"][key]["actors"] = after;
         persistEntityLedger();
+#ifdef SHANHAI_DEV_TOOLS
         terrain_runtime::DeferredDiagnosticLine(folder / "igloo-entity-events.jsonl")
             << entityLedger["entries"][key].dump() << '\n';
+#endif
         break;
     }
 }

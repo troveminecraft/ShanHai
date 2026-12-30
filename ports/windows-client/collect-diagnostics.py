@@ -2,9 +2,11 @@
 import argparse,hashlib,json,time,zipfile,os
 from pathlib import Path
 
+MOD_FOLDER='mountains-seas'
+
 def collect(instance,output,system_dumps=False):
-    instance=Path(instance).resolve();mod=instance/'mods/mountains&seas'
-    if not (mod/'manifest.json').is_file():raise ValueError('mountains&seas is not installed in this instance')
+    instance=Path(instance).resolve();mod=instance/'mods'/MOD_FOLDER
+    if not (mod/'manifest.json').is_file():raise ValueError(f'{MOD_FOLDER} is not installed in this instance')
     if output.exists():raise ValueError('Output already exists')
     files={};skipped=[]
     def add(path,name,limit=128*1024*1024):
@@ -48,5 +50,5 @@ def collect(instance,output,system_dumps=False):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--instance',type=Path,default=Path(__file__).resolve().parents[2]);p.add_argument('--output',type=Path);p.add_argument('--include-system-dumps',action='store_true');a=p.parse_args()
-    output=a.output or a.instance/'mods/mountains&seas/diagnostics'/('support-'+time.strftime('%Y%m%d-%H%M%S')+'.zip')
+    output=a.output or a.instance/'mods'/MOD_FOLDER/'diagnostics'/('support-'+time.strftime('%Y%m%d-%H%M%S')+'.zip')
     result=collect(a.instance,output,a.include_system_dumps);print(json.dumps({'output':str(output.resolve()),'files':len(result['files']),'skipped':len(result['skipped']),'uploaded':False},ensure_ascii=False))

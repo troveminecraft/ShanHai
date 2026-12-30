@@ -2,7 +2,11 @@
 
 # mountains&seas · 山&海
 
-0.4.0 is the current release. New mangrove recipes use dense shallow-water stands in warm inland basins, spanning at least 160 blocks. `/locate biome` searches the saved mountains&seas recipe in the background; ordinary worlds retain vanilla behavior.
+**[0.4.24 pre-release](https://github.com/troveminecraft/ShanHai/releases/tag/v0.4.24-rc.1) for Windows 1.26.60.05 with LeviLamina 26.60.6.** Select the pre-release in LeviLauncher once indexed, or import the ZIP below. The installed mod shows 0.4.24. Back up your worlds before upgrading. Keep the mod enabled when opening its worlds.
+
+New worlds check nearby spawn sites before searching farther away. Loading follows the menu panorama, and newly planned villages align level entrances with raised flower beds more accurately. Missing terrain may still occur. The save checker reports suspected gaps and does not rebuild blocks.
+
+0.4.0 remains the stable download for 1.26.51.01 and 1.26.20.04. New mangrove recipes use dense shallow-water stands in warm inland basins, spanning at least 160 blocks. `/locate biome` searches the saved mountains&seas recipe in the background; ordinary worlds retain vanilla behavior.
 
 English · [简体中文](README.zh-CN.md)
 
@@ -14,18 +18,19 @@ mountains&seas is an Overworld terrain generation mod for Minecraft Bedrock on W
 
 | Minecraft for Windows | LeviLamina client | Package |
 |---|---|---|
-| 1.26.51.01 | 26.51.9 | `ShanHai-Windows-0.4.0.zip` |
-| 1.26.20.04 | 26.20.7 | `ShanHai-Windows-26.20-0.4.0.zip` |
+| 1.26.60.05 | 26.60.6 | [`mountains-and-seas-0.4.24-Windows-MC1.26.60.05.zip`](https://github.com/troveminecraft/ShanHai/releases/tag/v0.4.24-rc.1) |
+| 1.26.51.01 | 26.51.9 | `mountains-and-seas-0.4.0-Windows-MC1.26.51.01.zip` |
+| 1.26.20.04 | 26.20.7 | `mountains-and-seas-0.4.0-Windows-MC1.26.20.04.zip` |
 
 Windows x64 and an AVX2-capable CPU. Select the package matching your game version.
 
 ## Install
 
-1. Download the ZIP matching your game version from the [0.4.0 release](https://github.com/troveminecraft/ShanHai/releases/tag/v0.4.0), using the compatibility table above.
+1. Download the ZIP matching your game version from the [26.60 pre-release](https://github.com/troveminecraft/ShanHai/releases/tag/v0.4.24-rc.1) or [0.4.0 for earlier builds](https://github.com/troveminecraft/ShanHai/releases/tag/v0.4.0).
 2. Save and fully close Minecraft. Import the ZIP into the matching instance through LeviLauncher’s mod manager.
 3. Enable the mod and create a new **normal** world with your chosen seed. Do not select a flat world.
 
-Use the release ZIP, rather than GitHub’s automatically generated source archive. Python and Node.js runtime dependencies are included; copying only the DLL is insufficient. The launcher entry is **mountains&seas**, by **peakarma**. For upgrades from the old entry, follow the migration steps below.
+Use the release ZIP, rather than GitHub’s automatically generated source archive. Python and Node.js runtime dependencies are included; copying only the DLL is insufficient. The launcher entry is **mountains-seas**, by **peakarma**. LeviLauncher 1.2.0-beta.7 requires a mod manifest name to start with a letter or digit and contain only letters, digits, `.`, `_` or `-`; `&` is not allowed. The install directory is therefore `mods/mountains-seas`. For upgrades, fully exit Minecraft, back up and move the old `mods/mountains&seas` (or older `mods/karma-worldgen-client`) folder outside `mods`, import the new ZIP, then copy `client-config.json` and `seed-cache` from the backup into the new folder. Do not enable both entries.
 
 ## Version 0.4.0
 

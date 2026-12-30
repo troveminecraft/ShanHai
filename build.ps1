@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory=$true)][string]$OutputDirectory,
     [string]$Python = 'python',
     [string]$Xmake = 'xmake',
-    [ValidateSet('26.20','26.51')][string]$GameLine = '26.51'
+    [ValidateSet('26.60')][string]$GameLine = '26.60',
+    [string]$DbLibs = ''
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -28,8 +29,10 @@ if ($LASTEXITCODE) { throw 'Python 3.13 required' }
 $node = (Get-Command node -ErrorAction Stop).Source
 & $Python -B (Join-Path $root 'ports/windows-client/build_runtime.py') --output (Join-Path $output 'runtime') --game-line $GameLine --python-home $pythonHome --node $node --template (Join-Path $root 'tests/fixtures/void-world/level.dat') --native-tool (Join-Path $kernel 'windows/x64/release/native-worldgen-check.exe')
 if ($LASTEXITCODE) { throw 'Runtime assembly failed' }
-$version = (Get-Content -LiteralPath (Join-Path $root 'ports/windows-client/manifest.json') -Raw | ConvertFrom-Json).version
-$gameBuild = if ($GameLine -eq '26.20') { '1.26.20.04' } else { '1.26.51.01' }
-$packageName = "mountains-and-seas-$version-Windows-MC$gameBuild.zip"
-& $Python -B (Join-Path $root 'ports/package_windows.py') --runtime (Join-Path $output 'runtime') --binary (Join-Path $output 'client/windows/x64/release/karma-worldgen-client.dll') --output (Join-Path $output $packageName)
+if (!$DbLibs) {
+    $DbLibs = Join-Path $output 'db-reader-libs'
+    & $Python -m pip install --no-deps --only-binary=:all: --target $DbLibs 'amulet-leveldb==2.0.1a0.post250609161055'
+    if ($LASTEXITCODE) { throw 'Save reader installation failed' }
+}
+& $Python -B (Join-Path $root 'ports/package_windows.py') --runtime (Join-Path $output 'runtime') --binary (Join-Path $output 'client/windows/x64/release/karma-worldgen-client.dll') --output-dir $output --db-libs $DbLibs
 if ($LASTEXITCODE) { throw 'Packaging failed' }

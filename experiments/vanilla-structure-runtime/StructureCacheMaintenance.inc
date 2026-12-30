@@ -1,8 +1,10 @@
 // Suppress independent retirement of adapter-owned starts. The bounded
 // collector below holds stageMutex and prunes adapter references atomically.
-LL_TYPE_INSTANCE_HOOK(OwnedStructureCollection,ll::memory::HookPriority::Normal,StructureFeature,
-                     &StructureFeature::garbageCollectBlueprints,void,buffer_span<ChunkPos> active,uint border) {
-    if (ownedNativeFeatures.permitNativeCollection(this)) origin(active,border);
+LL_TYPE_INSTANCE_HOOK(OwnedStructureCollection, ll::memory::HookPriority::Normal, StructureFeature,
+                      &StructureFeature::garbageCollectBlueprints, void, buffer_span<ChunkPos> active,
+                      uint border) {
+    if (ownedNativeFeatures.permitNativeCollection(this))
+        origin(active, border);
 }
 // Follow Bedrock's active-chunk lifetime instead of retaining every blueprint
 // ever visited. The native feature performs the lifetime decision; afterwards
@@ -21,13 +23,13 @@ void retireStructureReferences(std::set<StructureStart *> const &live) {
     if (frozenFossils.size() > 64)
         frozenFossils.clear();
 }
-auto& structureCollectionTicks = structureSession.population.recovery.collectionTicks;
-auto& structureCollectionCursor = structureSession.population.recovery.collectionCursor;
+auto &structureCollectionTicks = structureSession.population.recovery.collectionTicks;
+auto &structureCollectionCursor = structureSession.population.recovery.collectionCursor;
 void collectStructureCaches(Level &level) {
     if (++structureCollectionTicks % 20 || !automaticStructures || structureStageFailed ||
         bedrock_compat::levelName(level.getLevelData()) != activeWorld)
         return;
-    worldgen_rules::StructureStageSiteScope site(3,0,0);
+    worldgen_rules::StructureStageSiteScope site(3, 0, 0);
     std::unique_lock guard(stageMutex, std::try_to_lock);
     if (!guard.owns_lock())
         return;
@@ -86,7 +88,7 @@ void collectStructureCaches(Level &level) {
                             break;
                         }
                         for (int x = minX; x <= maxX; ++x)
-                            if (dimension->getChunkSource().getExistingChunk({x, z})) {
+                            if (bedrock_compat::chunkSource(*dimension).getExistingChunk({x, z})) {
                                 retained = true;
                                 break;
                             }
@@ -104,7 +106,8 @@ void collectStructureCaches(Level &level) {
         activeChunks.mEnd = activeChunks.mBegin + keep.size();
         std::set<StructureStart *> live;
         for (auto *feature : ownedNativeFeatures.snapshot()) {
-            ownedNativeFeatures.collect(feature, [&] { feature->garbageCollectBlueprints(activeChunks, 16); });
+            ownedNativeFeatures.collect(feature,
+                                        [&] { feature->garbageCollectBlueprints(activeChunks, 16); });
             std::unique_lock cacheLock(*feature->mCacheMutex);
             for (auto const &[cp, start] : *feature->mCachedStructures)
                 live.insert(start.get());
@@ -117,10 +120,10 @@ void collectStructureCaches(Level &level) {
     }
 }
 
-auto& populationRecovery = structureSession.population.recovery.pending;
-auto& populationRecoveryQueued = structureSession.population.recovery.queued;
-auto& populationRecoveryTicks = structureSession.population.recovery.ticks;
-auto& deferredRecoveryCursor = structureSession.population.recovery.deferredCursor;
+auto &populationRecovery = structureSession.population.recovery.pending;
+auto &populationRecoveryQueued = structureSession.population.recovery.queued;
+auto &populationRecoveryTicks = structureSession.population.recovery.ticks;
+auto &deferredRecoveryCursor = structureSession.population.recovery.deferredCursor;
 void clearPopulationRecovery() {
     structureSession.population.recovery.clear();
 }
@@ -129,7 +132,7 @@ void recoverLoadedStructurePlans(Level &level) {
         if (++populationRecoveryTicks % 20 || !automaticStructures || structureStageFailed ||
             !entityLedgerReady || bedrock_compat::levelName(level.getLevelData()) != activeWorld)
             return;
-        worldgen_rules::StructureStageSiteScope site(2,0,0);
+        worldgen_rules::StructureStageSiteScope site(2, 0, 0);
         std::unique_lock lock(stageMutex, std::try_to_lock);
         if (!lock.owns_lock())
             return;
@@ -159,7 +162,7 @@ void recoverLoadedStructurePlans(Level &level) {
                 auto const &job = it.value();
                 auto const &b = job.at("clip");
                 ChunkPos owner{chunk(b[0].get<int>()), chunk(b[2].get<int>())};
-                auto loaded = dimension->getChunkSource().getExistingChunk(owner);
+                auto loaded = bedrock_compat::chunkSource(*dimension).getExistingChunk(owner);
                 if (!loaded || bedrock_compat::loadState(*loaded).load() != ChunkState::Loaded) {
                     ++it;
                     continue;
@@ -199,10 +202,13 @@ void recoverLoadedStructurePlans(Level &level) {
                     return;
                 structureSession.population.recovery.enqueue(village, anchor.x, anchor.z);
             };
-            for (int z = villageCell(cz - villageChunkReach()); z <= villageCell(cz + villageChunkReach()); ++z)
-                for (int x = villageCell(cx - villageChunkReach()); x <= villageCell(cx + villageChunkReach()); ++x) {
+            for (int z = villageCell(cz - villageChunkReach()); z <= villageCell(cz + villageChunkReach());
+                 ++z)
+                for (int x = villageCell(cx - villageChunkReach());
+                     x <= villageCell(cx + villageChunkReach()); ++x) {
                     auto v = villageCandidate(x, z, seed);
-                    if (std::abs(v.x - cx) <= villageChunkReach() && std::abs(v.z - cz) <= villageChunkReach())
+                    if (std::abs(v.x - cx) <= villageChunkReach() &&
+                        std::abs(v.z - cz) <= villageChunkReach())
                         queue(true, v);
                     auto s = nativeCandidateForCell(x, z, seed);
                     if (std::abs(s.x - cx) <= 3 && std::abs(s.z - cz) <= 3)
@@ -220,7 +226,7 @@ void recoverLoadedStructurePlans(Level &level) {
         int reach = village ? villageChunkReach() : 3;
         for (int dz = -reach; dz <= reach && !nearbyLoaded; ++dz)
             for (int dx = -reach; dx <= reach; ++dx) {
-                auto c = dimension->getChunkSource().getExistingChunk({x + dx, z + dz});
+                auto c = bedrock_compat::chunkSource(*dimension).getExistingChunk({x + dx, z + dz});
                 if (c && bedrock_compat::loadState(*c).load() == ChunkState::Loaded) {
                     nearbyLoaded = true;
                     break;

@@ -9,9 +9,9 @@ namespace terrain_runtime {
 
 // Called under the host's stage lock. A plan borrows a start only after
 // the audit or native owner successfully accepts it.
-template<class Plan, class Owner, class AuditStarts, class PublishLive>
-void publishPlannedStart(Plan& plan, Owner& start, AuditStarts* audit, PublishLive&& publishLive) {
-    auto* borrowed = start.get();
+template <class Plan, class Owner, class AuditStarts, class PublishLive>
+void publishPlannedStart(Plan &plan, Owner &start, AuditStarts *audit, PublishLive &&publishLive) {
+    auto *borrowed = start.get();
     if (audit)
         audit->push_back(std::move(start));
     else
@@ -21,8 +21,8 @@ void publishPlannedStart(Plan& plan, Owner& start, AuditStarts* audit, PublishLi
 
 // The feature has its own mutex inside the stage lock. A collision leaves
 // the original native owner in place.
-template<class Feature, class Position, class Owner>
-void storeNativeStart(Feature& feature, Position const& position, Owner& start) {
+template <class Feature, class Position, class Owner>
+void storeNativeStart(Feature &feature, Position const &position, Owner &start) {
     std::unique_lock lock(*feature.mCacheMutex);
     if (!feature.mCachedStructures->try_emplace(position, std::move(start)).second)
         throw std::runtime_error("Native structure cache owner collision");
@@ -32,16 +32,19 @@ void storeNativeStart(Feature& feature, Position const& position, Owner& start) 
 // Roll back this specific insertion if a later checkpoint or transfer fails.
 class PopulationAnchorAppend {
     using Anchors = std::vector<std::pair<int, int>>;
-    Anchors* anchors;
+    Anchors *anchors;
     Anchors::difference_type position;
-public:
-    PopulationAnchorAppend(Anchors& index, Anchors::value_type anchor)
+
+  public:
+    PopulationAnchorAppend(Anchors &index, Anchors::value_type anchor)
         : anchors(&index), position(static_cast<Anchors::difference_type>(index.size())) {
         index.push_back(anchor);
     }
-    PopulationAnchorAppend(PopulationAnchorAppend const&) = delete;
-    PopulationAnchorAppend& operator=(PopulationAnchorAppend const&) = delete;
-    void commit() noexcept { anchors = nullptr; }
+    PopulationAnchorAppend(PopulationAnchorAppend const &) = delete;
+    PopulationAnchorAppend &operator=(PopulationAnchorAppend const &) = delete;
+    void commit() noexcept {
+        anchors = nullptr;
+    }
     ~PopulationAnchorAppend() {
         if (anchors)
             anchors->erase(anchors->begin() + position);

@@ -5,8 +5,9 @@
 #include <future>
 #include <iostream>
 
-int main(int argc, char** argv) {
-    if (argc != 2) return 2;
+int main(int argc, char **argv) {
+    if (argc != 2)
+        return 2;
     nativegen::J data;
     std::ifstream(argv[1]) >> data;
     nativegen::Engine reference(data);
@@ -34,7 +35,8 @@ int main(int argc, char** argv) {
             terrain_kernel::Generator worker(data);
             return worker.chunk(0, 0);
         }));
-    for (auto& job : jobs) assert(job.get() == expected);
+    for (auto &job : jobs)
+        assert(job.get() == expected);
     terrain_kernel::Field heights(data);
     terrain_kernel::Reservations areas{{32764, 32764, 32780, 32780}};
     terrain_kernel::Generator vegetation(data, {}, true, &heights);
@@ -42,8 +44,11 @@ int main(int argc, char** argv) {
     nativegen::Engine oldReserved(data, areas, true);
     assert(reserved.vegetationChunk(0, 0) == oldReserved.vegetationChunk(0, 0));
     bool rejected = false;
-    try { owned->chunk(INT_MAX, INT_MIN); }
-    catch (std::out_of_range const&) { rejected = true; }
+    try {
+        owned->chunk(INT_MAX, INT_MIN);
+    } catch (std::out_of_range const &) {
+        rejected = true;
+    }
     assert(rejected);
     auto firstContext = std::make_shared<terrain_kernel::Context>();
     auto secondContext = std::make_shared<terrain_kernel::Context>();

@@ -15,7 +15,7 @@ if ($LASTEXITCODE) { throw 'Palette contract check failed' }
 if ($LASTEXITCODE) { throw 'Kernel fixture preparation failed' }
 Push-Location $output
 try {
-    foreach ($test in @('test_spawn_worker.py','test_process_guard.py','test_release_versions.py')) {
+    foreach ($test in @('test_spawn_local.py','test_spawn_worker.py','test_process_guard.py','test_release_versions.py')) {
         & python -B -X utf8 (Join-Path $PSScriptRoot $test)
         if ($LASTEXITCODE) { throw "Python regression failed: $test" }
     }
@@ -29,6 +29,9 @@ try {
 } finally { Pop-Location }
 $bin = Join-Path $build 'windows/x64/release'
 $cases = @(
+    @{Name='loading_panorama'; Args=@()},
+    @{Name='village_ground_regression'; Args=@()},
+    @{Name='village_surface_execution'; Args=@()},
     @{Name='native_dimension_factories'; Args=@()},
     @{Name='biome_catalog'; Args=@()},
     @{Name='locate_biome_suggestions'; Args=@()},
@@ -137,5 +140,5 @@ foreach ($case in $cases) {
 }
 $raisedTerrain = Get-Content -LiteralPath (Join-Path $output 'raised-terrain-seed5.json') -Raw | ConvertFrom-Json
 if ($raisedTerrain.lakeSamples -le 0) { throw 'Raised-terrain fixtures did not exercise a real closed lake basin' }
-@{passed=$true; cases=$cases.Name; pythonCases=9; reproducibleSeeds=@('5','-1','9223372036854775807'); gameplayTestPerformed=$false} |
+@{passed=$true; cases=$cases.Name; pythonCases=14; reproducibleSeeds=@('5','-1','9223372036854775807'); gameplayTestPerformed=$false} |
     ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $output 'host-tests.json')

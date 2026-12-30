@@ -72,8 +72,8 @@ if __name__=='__main__':
   j=json.loads(source.read_text('utf-8'));assert j['seedManifest']['terrainSeed']==a.seed and j['seedManifest']['ready']
   identity={k:v for k,v in j.items() if k not in ['lavaFlows','iceRegions','stoneForestGrotto','cavernPlan','version','naturalLakes','naturalLakeSource','rivers','riverSource','overhangCliffs','aridLandforms']}
   assert j['naturalLakeSource']==hashlib.sha256(json.dumps(identity,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-  import re
-  j['version']=re.search(r'KernelVersion\[\]="([^"]+)"',(P/'src/NativeRuntime.h').read_text('utf-8')).group(1)
+  from native_constants import kernel_version
+  j['version'] = kernel_version(P)
   source.write_text(json.dumps(j,separators=(',',':')),'utf-8')
   staging=output.with_name(output.name+'.seed-tmp')
   with staging.open('xb') as f:f.write(source.read_bytes());f.flush();os.fsync(f.fileno())

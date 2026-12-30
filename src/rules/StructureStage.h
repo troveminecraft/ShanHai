@@ -32,11 +32,14 @@ template <class View, class Chunk> class DecorationTaskScope {
     Chunk *owner;
 
   public:
-    DecorationTaskScope(View const &view, Chunk &owner)
-        : previous(current), view(&view), owner(&owner) { current = this; }
+    DecorationTaskScope(View const &view, Chunk &owner) : previous(current), view(&view), owner(&owner) {
+        current = this;
+    }
     DecorationTaskScope(DecorationTaskScope const &) = delete;
     DecorationTaskScope &operator=(DecorationTaskScope const &) = delete;
-    ~DecorationTaskScope() { current = previous; }
+    ~DecorationTaskScope() {
+        current = previous;
+    }
     static Chunk *ownerIf(View const &view) {
         return current && current->view == &view ? current->owner : nullptr;
     }
@@ -72,8 +75,7 @@ template <class View, class Chunk, class Position, class Lookup>
 Chunk &decorationTaskOwner(View const &view, Position position, Lookup lookup) {
     auto &owner = DecorationTaskScope<View, Chunk>::ownerFor(view);
     auto p = position(owner);
-    auto center = decorationCenter(p.first, p.second,
-                                   [&](int x, int z) { return lookup(x, z) != nullptr; });
+    auto center = decorationCenter(p.first, p.second, [&](int x, int z) { return lookup(x, z) != nullptr; });
     if (center != p || lookup(p.first, p.second) != &owner)
         throw std::runtime_error("Native decoration task owner disagrees with its neighbourhood");
     return owner;
@@ -103,11 +105,11 @@ template <class Key, size_t Capacity> class BoundedHints {
         }
     }
     // Missing a completion hint makes decoration recheck the reservation.
-    bool tryInsert(Key const& key) {
+    bool tryInsert(Key const &key) {
         try {
             insert(key);
             return true;
-        } catch (std::bad_alloc const&) {
+        } catch (std::bad_alloc const &) {
             return false;
         }
     }
@@ -131,20 +133,25 @@ template <class Key, size_t Capacity> class BoundedHints {
 
 // Native structure caches are mutable. Keep their lock explicit, and measure
 // wait separately from ownership so time waiting is not called "generation".
-struct StructureStageSite {int phase,x,z;};
+struct StructureStageSite {
+    int phase, x, z;
+};
 inline thread_local std::optional<StructureStageSite> structureStageSite;
 struct StructureStageSiteScope {
-    std::optional<StructureStageSite> previous=structureStageSite;
-    StructureStageSiteScope(int phase,int x,int z){structureStageSite=StructureStageSite{phase,x,z};}
-    ~StructureStageSiteScope(){structureStageSite=previous;}
+    std::optional<StructureStageSite> previous = structureStageSite;
+    StructureStageSiteScope(int phase, int x, int z) {
+        structureStageSite = StructureStageSite{phase, x, z};
+    }
+    ~StructureStageSiteScope() {
+        structureStageSite = previous;
+    }
 };
-template<class Clock>
-class TimedStructureStageMutex {
+template <class Clock> class TimedStructureStageMutex {
     using Sample = std::array<int64_t, 5>;
     static constexpr int64_t slowUs = 100'000;
     std::mutex mutex;
     typename Clock::time_point acquired;
-    uint64_t currentWaitUs=0;
+    uint64_t currentWaitUs = 0;
     std::mutex slowMutex;
     std::array<Sample, 32> recent{};
     std::array<Sample, 16> longest{};
@@ -152,18 +159,21 @@ class TimedStructureStageMutex {
 
     // Called under slowMutex with the native stage still held. Both histories
     // use fixed storage, including insertion when the windows are already full.
-    void record(Sample const& sample) noexcept {
+    void record(Sample const &sample) noexcept {
         recent[(first + recentCount) % recent.size()] = sample;
         if (recentCount < recent.size())
             ++recentCount;
         else
             first = (first + 1) % recent.size();
 
-        if (sample[4] < slowUs) return;
+        if (sample[4] < slowUs)
+            return;
         auto where = std::upper_bound(longest.begin(), longest.begin() + longestCount, sample[4],
-                                      [](int64_t hold, Sample const& old) { return hold > old[4]; });
-        if (where == longest.end()) return;
-        if (longestCount < longest.size()) ++longestCount;
+                                      [](int64_t hold, Sample const &old) { return hold > old[4]; });
+        if (where == longest.end())
+            return;
+        if (longestCount < longest.size())
+            ++longestCount;
         auto end = longest.begin() + longestCount;
         std::move_backward(where, end - 1, end);
         *where = sample;
@@ -171,32 +181,33 @@ class TimedStructureStageMutex {
 
   public:
     std::atomic_uint64_t acquisitions{0}, waitNanos{0}, holdNanos{0};
-    terrain_runtime::Latency waitLatency,holdLatency;
+    terrain_runtime::Latency waitLatency, holdLatency;
     void lock() {
         auto began = Clock::now();
         mutex.lock();
         acquired = Clock::now();
-        currentWaitUs=std::chrono::duration_cast<std::chrono::microseconds>(acquired-began).count();
+        currentWaitUs = std::chrono::duration_cast<std::chrono::microseconds>(acquired - began).count();
         waitNanos += std::chrono::duration_cast<std::chrono::nanoseconds>(acquired - began).count();
-        waitLatency.observe(std::chrono::duration_cast<std::chrono::microseconds>(acquired-began).count());
+        waitLatency.observe(std::chrono::duration_cast<std::chrono::microseconds>(acquired - began).count());
         ++acquisitions;
     }
     bool try_lock() {
         if (!mutex.try_lock())
             return false;
         acquired = Clock::now();
-        currentWaitUs=0;
+        currentWaitUs = 0;
         ++acquisitions;
         return true;
     }
     void unlock() {
-        auto holdUs=std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-acquired).count();
+        auto holdUs = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - acquired).count();
         if ((holdUs >= slowUs || currentWaitUs >= slowUs) && structureStageSite) {
             auto site = *structureStageSite;
             std::lock_guard lock(slowMutex);
             record({site.phase, site.x, site.z, int64_t(currentWaitUs), holdUs});
         }
-        holdLatency.observe(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-acquired).count());
+        holdLatency.observe(
+            std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - acquired).count());
         holdNanos += std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - acquired).count();
         mutex.unlock();
     }

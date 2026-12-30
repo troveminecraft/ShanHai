@@ -3,8 +3,9 @@ import argparse,json,subprocess,sys
 from pathlib import Path
 from copy import deepcopy
 from seed_progress import ProgressReporter
+from select_spawn import NativeQuery
 from process_guard import run_checked
-from forest_profile import enable as enable_forests
+from forest_profile import TARGETS, enable as enable_forests
 P=Path(__file__).resolve().parents[1]
 
 def height_settings(data):
@@ -36,9 +37,22 @@ def finish_recipe(data,target_game=None):
                         treeSubstrates=True,mainstems=[],segments=[],routes=[])
     data['seedManifest'].update(ready=True,riversReady=True,generationMode='regional-on-demand',
                                 completeSeedBake=False)
-    if target_game == "26.51":
+    if target_game in ("26.51", "26.60"):
         data["config"]["structureLandscapeRevision"] = 1
     if target_game is not None:enable_forests(data,target_game)
+
+def first_habitat(candidates, query):
+    offsets=[(0,0),(-320,0),(320,0),(0,-320),(0,320),(-224,-224),(224,-224),(-224,224),(224,224)]
+    def usable(r):
+        return 108<=r['height']<=300 and not r['lake'] and not r['stone'] and not r['volcanic']
+    for x,z in candidates:
+        # Same order and seven-of-nine test. A rejected centre can never win.
+        if not usable(query([[x+32768,z+32768]])[0]):
+            continue
+        others=query([[x+dx+32768,z+dz+32768] for dx,dz in offsets[1:]])
+        if sum(map(usable,others))>=6:
+            return [x,z]
+    return None
 
 def build(seed,output,status=None,native_tool=None,target_game="26.20"):
     if str(int(seed))!=seed or not -(1<<63)<=int(seed)<(1<<63):raise ValueError('Signed 64-bit seed required')
@@ -50,15 +64,10 @@ def build(seed,output,status=None,native_tool=None,target_game="26.20"):
     # special-forest selection policy. No desert, lake or river survey runs.
     sample=deepcopy(data);sample['config']['regionalTerrain']['enabled']=False
     scratch=output.with_suffix('.landmark.json');scratch.write_text(json.dumps(sample,separators=(',',':')),'utf-8')
-    offsets=[(0,0),(-320,0),(320,0),(0,-320),(0,320),(-224,-224),(224,-224),(-224,224),(224,224)]
-    queries=[[x+dx+32768,z+dz+32768] for x,z in candidates for dx,dz in offsets]
-    result=run_checked([str(native_tool or P/'build/windows/x64/release/native-worldgen-check.exe'),str(scratch)],
-                          input=''.join(json.dumps(q)+'\n' for q in queries),capture_output=True,timeout=300,stage="landmark sampling")
-    rows=[json.loads(r) for r in result.stdout.splitlines()];chosen=None
-    for i,center in enumerate(candidates):
-        group=rows[i*9:i*9+9]
-        usable=lambda r:108<=r['height']<=300 and not r['lake'] and not r['stone'] and not r['volcanic']
-        if usable(group[0]) and sum(map(usable,group))>=7:chosen=center;break
+    progress.update('正在核验森林位置',.35)
+    with NativeQuery(native_tool or P/'build/windows/x64/release/native-worldgen-check.exe',
+                     scratch,total_timeout=300) as worker:
+        chosen=first_habitat(candidates,worker)
     data['seedManifest']['forestHabitatFound']=chosen is not None
     chosen=chosen or candidates[0];data['config']['giantForest'].update(centerX=chosen[0],centerZ=chosen[1])
     finish_recipe(data,target_game)
@@ -67,5 +76,5 @@ def build(seed,output,status=None,native_tool=None,target_game="26.20"):
     return dict(seed=seed,generationMode='regional-on-demand',wholeWorldSamples=0)
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--seed',required=True);p.add_argument('--output',required=True,type=Path);p.add_argument('--status',type=Path);p.add_argument('--target-game',choices=['26.20','26.51'],default='26.20');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--seed',required=True);p.add_argument('--output',required=True,type=Path);p.add_argument('--status',type=Path);p.add_argument('--target-game',choices=tuple(TARGETS),default='26.20');a=p.parse_args()
     print(json.dumps(build(a.seed,a.output,a.status,target_game=a.target_game)))
