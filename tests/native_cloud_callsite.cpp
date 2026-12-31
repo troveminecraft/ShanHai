@@ -40,9 +40,10 @@ int main() {
     assert(run(&dimension, &camera) == 193);
     std::array<unsigned char, 6> expected{};
     std::memcpy(expected.data(), code + 19, 6);
+    constexpr std::array<unsigned char, 3> cameraMove{0x4c, 0x89, 0xea}; // mov rdx, r13
     for (unsigned stage = 0; stage < 2; ++stage) {
         client::clouds::NativeCloudCallsite patch;
-        patch.install(code + 19, expected, reinterpret_cast<void *>(&replacement), stage);
+        patch.install(code + 19, expected, reinterpret_cast<void *>(&replacement), stage, cameraMove);
         active = true;
         for (int i = 0; i < 10000; ++i)
             assert(run(&dimension, &camera) == 500);
@@ -58,11 +59,19 @@ int main() {
     bad[0] ^= 1;
     bool threw = false;
     try {
-        rejected.install(code + 19, bad, reinterpret_cast<void *>(&replacement), 0);
+        rejected.install(code + 19, bad, reinterpret_cast<void *>(&replacement), 0, cameraMove);
     } catch (std::runtime_error const &) {
         threw = true;
     }
     assert(threw && run(&dimension, &camera) == 193);
+    client::clouds::NativeCloudCallsite invalidMove;
+    threw = false;
+    try {
+        invalidMove.install(code + 19, expected, reinterpret_cast<void *>(&replacement), 0, {0x90, 0x90, 0x90});
+    } catch (std::runtime_error const &) {
+        threw = true;
+    }
+    assert(threw && std::memcmp(code + 19, expected.data(), 6) == 0 && run(&dimension, &camera) == 193);
     assert(calls == 20002);
     VirtualFree(code, 0, MEM_RELEASE);
     std::cout << "Native cloud call ABI, fallback, restoration and signature rejection passed\n";

@@ -41,13 +41,13 @@ class NativeCloudCallsite {
         original = expected;
         if (std::memcmp(site, original.data(), original.size()) != 0)
             throw std::runtime_error("Cloud call site was changed by another module");
+        if (cameraMove[1] != 0x89 || (cameraMove[0] != 0x48 && cameraMove[0] != 0x4c) ||
+            (cameraMove[2] & 0xc7) != 0xc2)
+            throw std::runtime_error("Cloud relay camera move must be mov rdx,<register>");
         relay = bedrock_compat::allocateNearCode(uintptr_t(site), 4096);
         // mov rdx,<camera>; mov r8d,stage; mov rax,callback; jmp rax.
         std::array<unsigned char, 21> code{0x4c, 0x89, 0xea, 0x41, 0xb8, 0, 0, 0, 0,    0x48, 0xb8,
                                            0,    0,    0,    0,    0,    0, 0, 0, 0xff, 0xe0};
-        if (cameraMove[1] != 0x89 || (cameraMove[0] != 0x48 && cameraMove[0] != 0x4c) ||
-            (cameraMove[2] & 0xc7) != 0xc2)
-            throw std::runtime_error("Cloud relay camera move must be mov rdx,<register>");
         std::memcpy(code.data(), cameraMove.data(), cameraMove.size());
         std::memcpy(code.data() + 5, &stage, 4);
         std::memcpy(code.data() + 11, &callback, 8);
@@ -61,8 +61,11 @@ class NativeCloudCallsite {
         }
         FlushInstructionCache(GetCurrentProcess(), relay, code.size());
         auto delta = int64_t(uintptr_t(relay + 32)) - int64_t(uintptr_t(site + 6));
-        if (delta < std::numeric_limits<int32_t>::min() || delta > std::numeric_limits<int32_t>::max())
+        if (delta < std::numeric_limits<int32_t>::min() || delta > std::numeric_limits<int32_t>::max()) {
+            VirtualFree(relay, 0, MEM_RELEASE);
+            relay = nullptr;
             throw std::runtime_error("Cloud relay exceeds relative call range");
+        }
         replacement = {0xff, 0x15, 0, 0, 0, 0};
         auto displacement = int32_t(delta);
         std::memcpy(replacement.data() + 2, &displacement, 4);
@@ -72,8 +75,11 @@ class NativeCloudCallsite {
         } catch (...) {
             if (std::memcmp(site, replacement.data(), replacement.size()) == 0)
                 remove();
-            else
+            else {
+                VirtualFree(relay, 0, MEM_RELEASE);
+                relay = nullptr;
                 installed = false;
+            }
             throw;
         }
     }
