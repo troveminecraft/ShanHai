@@ -3,7 +3,7 @@
 Only a verified staging package is returned to the UI-thread creation adapter.
 The owning Windows Job Object terminates this worker and children on cancellation.
 """
-import argparse, hashlib, json, os, subprocess, sys, time, threading
+import argparse, hashlib, json, os, subprocess, sys, tempfile, time, threading
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prepare_world import prepare, sha, P
@@ -11,9 +11,25 @@ from process_guard import run_checked
 from forest_profile import TARGETS
 
 def atomic_json(path, value):
-    temporary = path.with_suffix('.tmp')
-    temporary.write_text(json.dumps(value, ensure_ascii=False), 'utf-8')
-    os.replace(temporary, path)
+    path = Path(path)
+    fd, name = tempfile.mkstemp(prefix=f'.{path.name}-', suffix='.tmp', dir=path.parent)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump(value, f, ensure_ascii=False)
+        for attempt in range(20):
+            try:
+                os.replace(name, path)
+                break
+            except PermissionError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.015)
+    finally:
+        if os.path.exists(name):
+            try:
+                os.unlink(name)
+            except OSError:
+                pass
 
 def cache_record(path):
     # Only derived cache entries may be discarded. Requests, bundle metadata
