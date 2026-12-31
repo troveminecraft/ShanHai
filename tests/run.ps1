@@ -30,6 +30,10 @@ try {
 $bin = Join-Path $build 'windows/x64/release'
 $cases = @(
     @{Name='loading_panorama'; Args=@()},
+    @{Name='loading_grid'; Args=@()},
+    @{Name='surface_watch'; Args=@()},
+    @{Name='streaming_survey'; Args=@()},
+    @{Name='height_selection'; Args=@()},
     @{Name='village_ground_regression'; Args=@()},
     @{Name='village_surface_execution'; Args=@()},
     @{Name='native_dimension_factories'; Args=@()},
