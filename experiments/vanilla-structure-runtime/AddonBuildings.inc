@@ -151,7 +151,8 @@ void prepare(Level &level, Dimension &dim) {
     auto const &sets = *pools.mStructureSetRegistry->mStructureSets;
     for (auto const &id : graph.structureSets) {
         auto it = sets.find(id);
-        if (it == sets.end() || !it->second)
+        if (it == sets.end() || !it->second || !it->second->mPlacement ||
+            !std::holds_alternative<br::worldgen::RandomSpreadPlacement>(*it->second->mPlacement->mType))
             continue;
         int distance = 0;
         for (auto const &item : *it->second->mItems) {

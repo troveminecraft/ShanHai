@@ -27,4 +27,30 @@ int main() {
         throw std::logic_error("incorrect building closure or pack precedence");
     if (graph.rules != std::set<std::string>{"one:houses"})
         throw std::logic_error("custom rule ownership");
+
+    auto addSet = [&](char const *id, Json fields) {
+        fields["description"] = {{"identifier", id}};
+        graph.add("worldgen/structure_sets", Json{{"minecraft:structure_set", fields}});
+    };
+    addSet("custom:spread_set", {{"placement", {{"type", "minecraft:random_spread"}}}});
+    addSet("custom:spread_short", {{"placement", {{"type", "random_spread"}}}});
+    addSet("custom:rings_set", {{"placement", {{"type", "minecraft:concentric_rings"}}}});
+    addSet("custom:bad_placement", {{"placement", "invalid"}});
+    // Higher-priority pack defines concentric_rings; lower-priority random_spread must not override it.
+    addSet("custom:override_set", {{"placement", {{"type", "minecraft:concentric_rings"}}}});
+    addSet("custom:override_set", {{"placement", {{"type", "minecraft:random_spread"}}}});
+    if (graph.structureSets != std::set<std::string>{"custom:spread_set", "custom:spread_short"})
+        throw std::logic_error("unexpected structure_set filtering or precedence");
+
+    auto addJigsaw = [&](char const *id, Json fields) {
+        fields["description"] = {{"identifier", id}};
+        graph.add("worldgen/structures", Json{{"minecraft:jigsaw", fields}});
+    };
+    addJigsaw("custom:int_reach", {{"max_distance_from_center", 200}});
+    addJigsaw("custom:int_reach", {{"max_distance_from_center", 16}});
+    addJigsaw("custom:obj_reach", {{"max_distance_from_center", {{"horizontal", 96}}}});
+    addJigsaw("custom:neg_reach", {{"max_distance_from_center", -5}});
+    if (graph.reach.at("custom:int_reach") != 128 || graph.reach.at("custom:obj_reach") != 96 ||
+        graph.reach.at("custom:neg_reach") != 0)
+        throw std::logic_error("unexpected jigsaw reach clamping or precedence");
 }
