@@ -80,39 +80,108 @@ def entity_areas(db, world):
             for x in range(coords['X0'],coords['X1']+1):
                 for z in range(coords['Z0'],coords['Z1']+1):
                     protected.add((x,z))
+    def _load_durable_json(primary):
+        for candidate in (primary, primary.with_name(primary.name + '.bak')):
+            if not candidate.is_file():
+                continue
+            try:
+                return json.loads(candidate.read_bytes()), True
+            except (OSError, ValueError, TypeError):
+                continue
+        return None, False
+
     entities = world/'karma-native-entities.json'
-    if entities.exists():
-        doc = json.loads(entities.read_bytes())
-        for group in ('entries','structureEntries','deferredStructureJobs'):
-            for key in doc.get(group,{}):
-                coords = re.findall(r'(-?\d+),(-?\d+)', key)
-                if not coords:
+    entity_artifacts = any(
+        p.is_file() for p in (
+            entities,
+            entities.with_name(entities.name + '.bak'),
+            entities.with_name(entities.name + '.tmp'),
+            *world.glob(entities.name + '.corrupt-*'),
+        )
+    )
+    if entity_artifacts:
+        doc, ok = _load_durable_json(entities)
+        if not ok or not isinstance(doc, dict):
+            unknown = True
+        else:
+            for group in ('entries', 'structureEntries', 'deferredStructureJobs'):
+                values = doc.get(group, {})
+                if values is None:
+                    continue
+                if not isinstance(values, dict):
                     unknown = True
-                protected.update((int(x),int(z)) for x,z in coords)
-    plans=world/'karma-structure-plans'
-    for plan in plans.rglob('*.json*'):
-        if not plan.is_file():
-            continue
-        x0,_,z0,x1,_,z1=json.loads(plan.read_bytes())['bounds']
-        if not (0<=x1-x0<=2048 and 0<=z1-z0<=2048):
-            unknown=True
-            continue
-        for x in range(x0//16-1,x1//16+2):
-            for z in range(z0//16-1,z1//16+2):
-                protected.add((x,z))
-    fossils=world/'karma-native-fossil-plans.jsonl'
+                    continue
+                for key in values:
+                    coords = re.findall(r'(-?\d+),(-?\d+)', key)
+                    if not coords:
+                        unknown = True
+                    protected.update((int(x), int(z)) for x, z in coords)
+    plans = world/'karma-structure-plans'
+    if plans.is_dir():
+        canonical_plans = set()
+        for plan in plans.rglob('*'):
+            if not plan.is_file():
+                continue
+            name = plan.name
+            if name.endswith('.json'):
+                canonical_plans.add(plan)
+            elif name.endswith('.json.bak'):
+                canonical_plans.add(plan.with_name(name[:-4]))
+            elif '.json.' in name:
+                base = name[:name.index('.json.') + 5]
+                canonical_plans.add(plan.with_name(base))
+            else:
+                unknown = True
+        for plan in sorted(canonical_plans):
+            doc, ok = _load_durable_json(plan)
+            bounds = doc.get('bounds') if ok and isinstance(doc, dict) else None
+            if (not isinstance(bounds, list) or len(bounds) != 6 or
+                    not all(type(v) is int for v in bounds)):
+                unknown = True
+                continue
+            x0, _, z0, x1, _, z1 = bounds
+            if not (0 <= x1 - x0 <= 2048 and 0 <= z1 - z0 <= 2048):
+                unknown = True
+                continue
+            for x in range(x0//16 - 1, x1//16 + 2):
+                for z in range(z0//16 - 1, z1//16 + 2):
+                    protected.add((x, z))
+    fossils = world/'karma-native-fossil-plans.jsonl'
     if fossils.is_file():
-        with fossils.open(encoding='utf8') as f:
-            for line in f:
-                payload=json.loads(line)['payload']
-                protected.add(tuple(payload['anchor']))
-                for x,_,z,*_ in payload['blocks']:
-                    protected.add((x//16,z//16))
-    fragments=world/'karma/structures/fossil-fragments.jsonl'
+        for raw_line in fossils.read_bytes().splitlines(keepends=True):
+            if not raw_line.strip():
+                continue
+            if not raw_line.endswith(b'\n'):
+                unknown = True
+                continue
+            try:
+                payload = json.loads(raw_line.decode('utf-8'))['payload']
+                anchor = payload['anchor']
+                if not (isinstance(anchor, list) and len(anchor) == 2 and all(type(v) is int for v in anchor)):
+                    raise TypeError('Invalid anchor')
+                protected.add((anchor[0], anchor[1]))
+                for block in payload['blocks']:
+                    if not (isinstance(block, list) and len(block) >= 3 and
+                            type(block[0]) is int and type(block[2]) is int):
+                        raise TypeError('Invalid block')
+                    protected.add((block[0]//16, block[2]//16))
+            except (UnicodeDecodeError, ValueError, KeyError, TypeError):
+                unknown = True
+    fragments = world/'karma/structures/fossil-fragments.jsonl'
     if fragments.is_file():
-        with fragments.open(encoding='utf8') as f:
-            for line in f:
-                protected.add(tuple(json.loads(line)['chunk']))
+        for raw_line in fragments.read_bytes().splitlines(keepends=True):
+            if not raw_line.strip():
+                continue
+            if not raw_line.endswith(b'\n'):
+                unknown = True
+                continue
+            try:
+                chunk = json.loads(raw_line.decode('utf-8'))['chunk']
+                if not (isinstance(chunk, list) and len(chunk) == 2 and all(type(v) is int for v in chunk)):
+                    raise TypeError('Invalid chunk')
+                protected.add((chunk[0], chunk[1]))
+            except (UnicodeDecodeError, ValueError, KeyError, TypeError):
+                unknown = True
     return protected, unknown
 
 
