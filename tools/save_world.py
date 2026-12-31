@@ -4,7 +4,10 @@ import ctypes
 import hashlib
 import json
 import os
-import msvcrt
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
 from pathlib import Path
 import re
 import shutil
@@ -98,6 +101,16 @@ def unpack(archive, dest, *, skip_cache=False):
                 shutil.copyfileobj(src,dst)
 
 
+def _plain_compat(value):
+    if not (isinstance(value, tuple) and len(value) == 2 and value[0] == 9 and
+            isinstance(value[1], tuple) and len(value[1]) == 2 and value[1][0] == 3 and
+            isinstance(value[1][1], list) and len(value[1][1]) == 5 and
+            all(type(x) is int for x in value[1][1])):
+        return False
+    major, minor, patch, rev, beta = value[1][1]
+    return major == 1 and minor == 26 and 0 <= patch <= 60 and rev >= 0 and beta >= 0
+
+
 def gate_status(world):
     status={}
     for name in ('level.dat','level.dat_old'):
@@ -108,7 +121,7 @@ def gate_status(world):
         try:
             tags=read_file(p)[2]
             status[name]='protected' if tags.get(KEY)==LOCKED and tags.get(MARK)==(3,1) else (
-                'plain' if tags.get(KEY)==NORMAL and MARK not in tags else 'unknown')
+                'plain' if _plain_compat(tags.get(KEY)) and MARK not in tags else 'unknown')
         except Exception:
             status[name]='invalid'
     status['sidecar']=(world/'karma/save-gate-2660').is_file() and (
@@ -129,7 +142,7 @@ def protect_copy(world,seed):
             raise ValueError('Mismatched level header')
         if t.get(KEY)==LOCKED and t.get(MARK)==(3,1):
             continue
-        if t.get(KEY)!=NORMAL or MARK in t:
+        if not _plain_compat(t.get(KEY)) or MARK in t:
             raise ValueError('Unknown compatibility version')
         with tempfile.TemporaryDirectory(dir=world.parent) as tmp:
             test=Path(tmp)/'check.dat'

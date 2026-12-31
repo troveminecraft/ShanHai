@@ -2,6 +2,13 @@
 from pathlib import Path
 import json, struct, sys, subprocess, shutil, hashlib
 
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+for _candidate in (ROOT/'runtime/ports/windows-client', ROOT/'runtime/tools',
+                   ROOT/'ports/windows-client', ROOT/'tools', HERE):
+    if _candidate.is_dir() and str(_candidate) not in sys.path:
+        sys.path.insert(0, str(_candidate))
+
 def inspect(keys):
     chunks = {k[:8] for k in keys if len(k)==9 and k[8]==44}
     sections = {}
@@ -41,7 +48,6 @@ def validate(data, palette=65536, biomes=256):
     return hashlib.sha256(data).hexdigest()
 
 def generate(exe,world,rows,out):
-    sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'ports/windows-client'))
     from check_world import check
     info=check(world)
     if info['generatedMaxYExclusive']!=512 or out.resolve().is_relative_to(world.resolve()):
