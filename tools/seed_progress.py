@@ -1,5 +1,5 @@
 """Stage-weighted creation progress; advances only with completed work."""
-import json, os, tempfile
+import json, os, tempfile, time
 from pathlib import Path
 
 class ProgressReporter:
@@ -22,9 +22,20 @@ class ProgressReporter:
             with os.fdopen(fd,'w',encoding='utf-8') as f:
                 json.dump(dict(state='running',phase=self.text,progress=self.value,
                                progressMode='stage-weighted'),f,ensure_ascii=False)
-            os.replace(name,self.path)
+            for attempt in range(5):
+                try:
+                    os.replace(name,self.path)
+                    break
+                except PermissionError:
+                    if attempt==4:
+                        break
+                    time.sleep(0.01)
         finally:
-            if os.path.exists(name):os.unlink(name)
+            if os.path.exists(name):
+                try:
+                    os.unlink(name)
+                except OSError:
+                    pass
 
 def add_arguments(parser):
     parser.add_argument('--status',type=Path)
