@@ -51,8 +51,13 @@ void decorateJigsaws(Catalog &index, Dimension &dim, ChunkPos cp, BlockSource &b
     br::worldgen::ChunkGeneratorStructureState state{index.seed, index.seed, 0, {}};
     for (size_t i = 0; i < index.sets.size(); ++i) {
         auto const &[set, reach] = index.sets[i];
+        if (!set->mPlacement)
+            continue;
         auto const &placement = *set->mPlacement;
-        auto const &spread = std::get<br::worldgen::RandomSpreadPlacement>(*placement.mType);
+        auto const *spreadPtr = std::get_if<br::worldgen::RandomSpreadPlacement>(&*placement.mType);
+        if (!spreadPtr)
+            continue;
+        auto const &spread = *spreadPtr;
         int spacing = spread.mSpacing;
         if (spacing <= 0)
             continue;

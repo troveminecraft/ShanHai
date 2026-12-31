@@ -13,7 +13,7 @@ class AddonBuildingCatalog {
     using Json = nlohmann::json;
     std::map<std::string, std::vector<std::string>> children;
     std::set<std::string> templates;
-    std::set<std::string> seenFeatures, ruleTargets;
+    std::set<std::string> seenFeatures, ruleTargets, seenStructureSets;
     static void references(Json const &value, std::vector<std::string> &out) {
         if (value.is_string())
             out.push_back(value.get<std::string>());
@@ -55,8 +55,20 @@ class AddonBuildingCatalog {
                     ruleTargets.insert(target->get<std::string>());
                 }
             }
-            if (directory == "worldgen/structure_sets" && kind == "minecraft:structure_set")
-                structureSets.insert(id);
+            if (directory == "worldgen/structure_sets" && kind == "minecraft:structure_set" &&
+                seenStructureSets.insert(id).second) {
+                bool supportedPlacement = true;
+                if (auto p = body.find("placement"); p != body.end()) {
+                    if (!p->is_object())
+                        supportedPlacement = false;
+                    else if (auto t = p->find("type"); t != p->end())
+                        supportedPlacement =
+                            t->is_string() && (t->get_ref<std::string const &>() == "minecraft:random_spread" ||
+                                               t->get_ref<std::string const &>() == "random_spread");
+                }
+                if (supportedPlacement)
+                    structureSets.insert(id);
+            }
             if (directory == "worldgen/structures" && kind == "minecraft:jigsaw") {
                 auto v = body.find("max_distance_from_center");
                 int horizontal = 128;
